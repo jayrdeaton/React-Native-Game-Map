@@ -76,12 +76,10 @@ in an app from a packed build (`npm run build && npm pack`, then `npm install --
 
 ## Release
 
-Not published yet: version 0.1.0, a local git repo on `main` with no commits and no GitHub repo. AtlasTastic depends on
-the packed `tastic-map-0.1.0.tgz` (`file:../React-Native-Game-Map/tastic-map-0.1.0.tgz`) until 0.1.0 is on npm, then
-`^0.1.0`. The first version goes out by hand like the shell's (npm's trusted publishing is set per package on
-npmjs.com, which needs the package to exist): Jay runs `npm publish`, then adds the GitHub repo
-(`jayrdeaton/react-native-game-map`, workflow `publish.yml`) as its trusted publisher. After that `npm run
-release:minor` (or patch) pushes a tag and `publish.yml` publishes it.
+On npm since 2026-12-09, on GitHub at `jayrdeaton/React-Native-Game-Map` (public, homepage the npm page). Jay
+published 0.1.0 by hand, added the repo (workflow `publish.yml`) as its trusted publisher, and released 0.1.1 through it
+(a version bump only, published with provenance). Now `npm run release:minor` (or patch) pushes a tag and `publish.yml`
+publishes it. AtlasTastic is on `^0.1.1` from npm.
 
 ## Working rules
 
