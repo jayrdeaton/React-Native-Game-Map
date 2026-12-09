@@ -1,0 +1,124 @@
+import type { FilterSpecification, StyleSpecification } from '@maplibre/maplibre-react-native'
+import { useEffect, useMemo, useState } from 'react'
+
+// The map underneath is OpenFreeMap's (openfreemap.org): free, with no account or key, drawn from OpenStreetMap.
+// Positron is its light, quiet style and Dark its dark one. OpenStreetMap's license asks for its credit wherever the
+// map is shown ("© OpenStreetMap"), which is the app's to show: MapSurface turns MapLibre's own attribution off.
+export const MAP_STYLE_URLS = {
+  light: 'https://tiles.openfreemap.org/styles/positron',
+  dark: 'https://tiles.openfreemap.org/styles/dark'
+} as const
+
+// Each style is fetched once a session. A failure isn't kept, so the next time a map mounts it tries again.
+const loadedStyles = new Map<string, Promise<StyleSpecification>>()
+
+function loadStyle(url: string): Promise<StyleSpecification> {
+  let loading = loadedStyles.get(url)
+  if (!loading) {
+    loading = fetch(url).then((response) => {
+      if (!response.ok) throw new Error(`Map style ${url} returned ${response.status}`)
+      return response.json() as Promise<StyleSpecification>
+    })
+    loading.catch(() => loadedStyles.delete(url))
+    loadedStyles.set(url, loading)
+  }
+  return loading
+}
+
+// How long the map waits for its style before it comes up on the blank one, the real style taking over if it comes
+// later. A failing connection can take 15 seconds or more to give up (a TLS error on the iOS simulator, 2026-12-06),
+// all of it with no map on the screen.
+export const STYLE_WAIT_MS = 4000
+
+// A blank map in one color, for when OpenFreeMap can't be reached: whatever the app draws on the map still draws.
+export function fallbackStyle(backgroundColor: string): StyleSpecification {
+  return { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': backgroundColor } }] }
+}
+
+// Whether the style can draw text: it needs glyphs, which the blank fallback hasn't got. A symbol layer with text on a
+// style without them fails to draw, so leave names out of the sources on such a style.
+export function canDrawNames(style: StyleSpecification): boolean {
+  return typeof style.glyphs === 'string'
+}
+
+function sourceLayerOf(layer: StyleSpecification['layers'][number]): string | undefined {
+  return 'source-layer' in layer ? layer['source-layer'] : undefined
+}
+
+// The start of the style's closing run of name layers, for drawing under the map's names (a layer's `beforeId`) while
+// the roads, borders and water go under what's drawn. Not simply its first name layer: Dark names its water before
+// drawing roads and borders, which would then go over it. Undefined on a style with no names.
+export function lastLabelsStart(style: StyleSpecification): string | undefined {
+  let index = style.layers.length
+  while (index > 0 && style.layers[index - 1].type === 'symbol') index--
+  return style.layers[index]?.id
+}
+
+// The style without its names: every symbol layer goes.
+export function withoutLabels(style: StyleSpecification): StyleSpecification {
+  return { ...style, layers: style.layers.filter((layer) => layer.type !== 'symbol') }
+}
+
+// The style without its borders: Positron draws countries (`boundary_2`), states down to admin level 6 (`boundary_3`)
+// and disputed ones from the `boundary` source layer, Dark the same as `boundary_state` and `boundary_country_*`.
+// Coastlines are the water's edge, so they stay.
+export function withoutBoundaries(style: StyleSpecification): StyleSpecification {
+  return { ...style, layers: style.layers.filter((layer) => sourceLayerOf(layer) !== 'boundary') }
+}
+
+// The style without roads, railways, airports and buildings. Water, rivers, land cover and parks stay.
+export function withoutRoads(style: StyleSpecification): StyleSpecification {
+  const roads = new Set(['transportation', 'aeroway', 'building'])
+  return { ...style, layers: style.layers.filter((layer) => !roads.has(sourceLayerOf(layer) ?? '')) }
+}
+
+// The style without rivers: the river lines (the `waterway` source layer) and the wide rivers' water (the `water`
+// layer's `river` class, drawn as their banks once the map is zoomed in). Lakes and the sea stay. Many rivers are
+// borders (the Mississippi, the Ohio, the Rhine), so a map that hides borders hides these too (AtlasTastic, 2026-12-07).
+export function withoutRivers(style: StyleSpecification): StyleSpecification {
+  const layers = style.layers
+    .filter((layer) => sourceLayerOf(layer) !== 'waterway')
+    .map((layer) => {
+      if (layer.type !== 'fill' || sourceLayerOf(layer) !== 'water') return layer
+      const notRiver: FilterSpecification = ['!=', ['get', 'class'], 'river']
+      return { ...layer, filter: layer.filter ? (['all', layer.filter, notRiver] as FilterSpecification) : notRiver }
+    })
+  return { ...style, layers }
+}
+
+// OpenFreeMap's style for light or dark, fetched here rather than handed to the map as a URL so the app can trim it
+// (the functions above, in a useMemo of its own) and fall back to a blank style in `fallbackColor` offline rather than
+// showing nothing. Null until the fetch settles or STYLE_WAIT_MS passes, whichever comes first: after the wait the
+// blank style, which the real one replaces when it comes. On a switch between light and dark the old style stays until
+// the new one is in, so the map isn't torn down in between. The blank style is one object per color, so a fetch that
+// fails after the wait doesn't hand the map a new one to redraw.
+export function useMapStyle(dark: boolean, fallbackColor: string): StyleSpecification | null {
+  const url = dark ? MAP_STYLE_URLS.dark : MAP_STYLE_URLS.light
+  const [loaded, setLoaded] = useState<StyleSpecification | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [waited, setWaited] = useState(false)
+
+  useEffect(() => {
+    let current = true
+    const timer = setTimeout(() => {
+      if (current) setWaited(true)
+    }, STYLE_WAIT_MS)
+    loadStyle(url)
+      .then((style) => {
+        if (!current) return
+        setLoaded(style)
+        setFailed(false)
+      })
+      .catch(() => {
+        if (current) setFailed(true)
+      })
+      .finally(() => clearTimeout(timer))
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [url])
+
+  const fallback = useMemo(() => fallbackStyle(fallbackColor), [fallbackColor])
+  return failed || (!loaded && waited) ? fallback : loaded
+}

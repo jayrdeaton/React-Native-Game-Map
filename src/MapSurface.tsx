@@ -1,0 +1,69 @@
+import { Camera, type CameraRef, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native'
+import { type ComponentProps, useRef, useState } from 'react'
+import { StyleSheet } from 'react-native'
+import Animated, { type SharedValue, useAnimatedProps, useAnimatedReaction } from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
+
+import type { MapCamera } from './geo/mercator'
+import { isAnimatedSource, type MapLayer, type MapSource, type MapSurfaceProps, NO_FEATURES } from './mapSources'
+
+// MapLibre's GeoJSONSource hands Reanimated its native view (getAnimatableRef), so an animated source's data is set
+// straight from the UI thread on every frame it changes, without going through React (HowBig's MapSurface).
+const AnimatedGeoJSONSource = Animated.createAnimatedComponent(GeoJSONSource)
+
+const NO_FEATURES_JSON = JSON.stringify(NO_FEATURES)
+
+type LayerProps = ComponentProps<typeof Layer>
+
+// A source's layers, as its direct children: MapLibre's source hands each child its id (cloneReactChildrenWithProps),
+// so a component in between would get the id instead of the layer.
+function layerElements(layers: readonly MapLayer[]) {
+  return layers.map((layer) => <Layer key={layer.id} {...(layer as LayerProps)} />)
+}
+
+function AnimatedSource({ id, tolerance, layers, animatedData }: { id: string; tolerance?: number; layers: readonly MapLayer[]; animatedData: SharedValue<GeoJSON.FeatureCollection> }) {
+  const animatedProps = useAnimatedProps(() => ({ data: JSON.stringify(animatedData.value) }))
+  return (
+    <AnimatedGeoJSONSource id={id} data={NO_FEATURES_JSON} tolerance={tolerance} animatedProps={animatedProps}>
+      {layerElements(layers)}
+    </AnimatedGeoJSONSource>
+  )
+}
+
+function Source({ source }: { source: MapSource }) {
+  if (isAnimatedSource(source)) return <AnimatedSource id={source.id} tolerance={source.tolerance} layers={source.layers} animatedData={source.animatedData} />
+  return (
+    <GeoJSONSource id={source.id} data={source.data} tolerance={source.tolerance}>
+      {layerElements(source.layers)}
+    </GeoJSONSource>
+  )
+}
+
+// The map on iOS and Android, through MapLibre Native. Every gesture of the map's own is off: it jumps to the camera
+// the app sets. Its logo, attribution button, compass and scale bar are off too; the map's credit is the app's to show
+// (OpenStreetMap's license asks for it).
+export function MapSurface({ mapStyle, camera, startCamera, sources }: MapSurfaceProps) {
+  const cameraRef = useRef<CameraRef>(null)
+  // Only where the map starts: later moves go through the camera reaction.
+  const [start] = useState(startCamera)
+
+  const moveCamera = (view: MapCamera) => {
+    cameraRef.current?.jumpTo({ center: view.center, zoom: view.zoom })
+  }
+
+  useAnimatedReaction(
+    () => camera.value,
+    (view, previous) => {
+      if (previous !== null) scheduleOnRN(moveCamera, view)
+    }
+  )
+
+  return (
+    <Map style={StyleSheet.absoluteFill} mapStyle={mapStyle} attribution={false} logo={false} compass={false} scaleBar={false} dragPan={false} touchZoom={false} doubleTapZoom={false} doubleTapHoldZoom={false} touchRotate={false} touchPitch={false}>
+      <Camera ref={cameraRef} initialViewState={{ center: start.center, zoom: start.zoom }} />
+      {sources.map((source) => (
+        <Source key={source.id} source={source} />
+      ))}
+    </Map>
+  )
+}

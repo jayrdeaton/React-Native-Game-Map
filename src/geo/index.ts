@@ -1,0 +1,7 @@
+// The geo math under the map, on its own entry (@tastic/map/geo) so code that can't load React Native can use it:
+// nothing here imports react, react-native or MapLibre. The functions marked 'worklet' run on the UI thread too.
+export { panCamera, type PinchBase, pinchBase, pinchCamera, zoomAround } from './camera'
+export { boundsCenter, clampCenterY, fitCamera, FLIGHT_MAX_MS, FLIGHT_MIN_MS, flightMs, latFromMercatorY, lerpCamera, lonFromMercatorX, type MapCamera, type MapFrame, type MapPadding, MAX_MERCATOR_LAT, MAX_ZOOM, type MercatorBounds, mercatorBounds, mercatorX, mercatorY, MIN_ZOOM, minZoomFor, NO_PADDING, projectToScreen, TILE_SIZE, unprojectFromScreen, worldCamera } from './mercator'
+export { distanceToEdges, inPolygons, inRing, projectPolygons } from './screen'
+export { clampLatToMap, fitsOnMap, labelPoint, OVERLAY_LAT_LIMIT, placeLabel, placementMatrix, placeShape, type PreparedShape, prepareShape, scaleAbout, sphereCenter, toLonLat, toVector, unwrapGeometry, unwrapLon, type Vec3, wrapLon } from './sphere'
+export type { GeoPolygon, LonLat } from './types'
