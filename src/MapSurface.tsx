@@ -42,10 +42,17 @@ function Source({ source }: { source: MapSource }) {
 // The map on iOS and Android, through MapLibre Native. Every gesture of the map's own is off: it jumps to the camera
 // the app sets. Its logo, attribution button, compass and scale bar are off too; the map's credit is the app's to show
 // (OpenStreetMap's license asks for it).
-export function MapSurface({ mapStyle, camera, startCamera, sources }: MapSurfaceProps) {
+export function MapSurface({ mapStyle, camera, startCamera, sources, onReady }: MapSurfaceProps) {
   const cameraRef = useRef<CameraRef>(null)
   // Only where the map starts: later moves go through the camera reaction.
   const [start] = useState(startCamera)
+  // onReady, once: the map renders fully again after every change.
+  const ready = useRef(false)
+  const onFullyRendered = () => {
+    if (ready.current) return
+    ready.current = true
+    onReady?.()
+  }
 
   const moveCamera = (view: MapCamera) => {
     cameraRef.current?.jumpTo({ center: view.center, zoom: view.zoom })
@@ -59,7 +66,7 @@ export function MapSurface({ mapStyle, camera, startCamera, sources }: MapSurfac
   )
 
   return (
-    <Map style={StyleSheet.absoluteFill} mapStyle={mapStyle} attribution={false} logo={false} compass={false} scaleBar={false} dragPan={false} touchZoom={false} doubleTapZoom={false} doubleTapHoldZoom={false} touchRotate={false} touchPitch={false}>
+    <Map style={StyleSheet.absoluteFill} mapStyle={mapStyle} onDidFinishRenderingMapFully={onFullyRendered} attribution={false} logo={false} compass={false} scaleBar={false} dragPan={false} touchZoom={false} doubleTapZoom={false} doubleTapHoldZoom={false} touchRotate={false} touchPitch={false}>
       <Camera ref={cameraRef} initialViewState={{ center: start.center, zoom: start.zoom }} />
       {sources.map((source) => (
         <Source key={source.id} source={source} />

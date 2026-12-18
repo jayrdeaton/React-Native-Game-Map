@@ -43,7 +43,7 @@ function AnimatedSource({ map, id, animatedData, latest }: AnimatedProps) {
 // in the browser. Its own interaction is off (`interactive: false`) and so is its attribution: it follows the camera
 // the app sets. HowBig's MapSurface.web.tsx has the story of each part (the worker, the loaded style, the
 // container's size).
-export function MapSurface({ mapStyle, camera, startCamera, sources, width, height }: MapSurfaceProps) {
+export function MapSurface({ mapStyle, camera, startCamera, sources, width, height, onReady }: MapSurfaceProps) {
   const containerRef = useRef<View>(null)
   const [map, setMap] = useState<MapLibreMap | null>(null)
   // Sources and layers can only be added to a style that has loaded, and every new style drops them (the app's after
@@ -57,6 +57,12 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   const [latest] = useState(() => new Map<string, GeoJSON.FeatureCollection>())
 
   const start = useRef({ mapStyle, view: startCamera })
+  // onReady, once: the first `idle` after the sources are first added, so they've been drawn too.
+  const onReadyNow = useRef(onReady)
+  useEffect(() => {
+    onReadyNow.current = onReady
+  }, [onReady])
+  const readyAsked = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -89,7 +95,11 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   }, [map, mapStyle])
 
   useEffect(() => {
-    if (map?.style && map.style === loadedStyle.current) syncSources(map as unknown as SyncTarget, sources, synced.current, latest)
+    if (!map?.style || map.style !== loadedStyle.current) return
+    syncSources(map as unknown as SyncTarget, sources, synced.current, latest)
+    if (readyAsked.current) return
+    readyAsked.current = true
+    map.once('idle', () => onReadyNow.current?.())
   }, [map, styleLoads, sources, latest])
 
   const moveCamera = (view: MapCamera) => {

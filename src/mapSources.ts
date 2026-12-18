@@ -53,6 +53,11 @@ export type MapSurfaceProps = {
   // The map's size in points. The map fills its parent; on the web maplibre-gl is sized by these.
   width: number
   height: number
+  // Called once, the first time the map has drawn its tiles and the sources (unreleased): maplibre-gl's first `idle`
+  // after the sources are added on the web, MapLibre Native's `onDidFinishRenderingMapFully` on the phones. For
+  // fading a map in once there's something to show (AtlasTastic; Jay, 2026-12-18: the map "popping in late"). It may
+  // never come (no tiles offline), so don't wait on it for anything but looks.
+  onReady?: () => void
 }
 
 export const NO_FEATURES: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
