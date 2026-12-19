@@ -91,17 +91,57 @@ Mostly import swaps and deleting How Big?'s copies (the plan's table). What it n
 - Check `npx expo-updates fingerprint:generate` before sending it as an update: How Big?'s `postinstall` changes to
   `copy-maplibre-worker`, and `package.json`'s scripts feed its fingerprint.
 
+## The globe (2026-12-18, 0.3.0)
+
+Jay, in AtlasTastic: "Could the map be on an actual globe instead of a flat atlas, therefore fixing the effect where the
+further north you are the bigger everything looks? For this and How Big, a virtual globe would actually be pretty
+cool", then "Yes, prototype it". The README's "The globe" has the API. What's behind it:
+
+- **Web only.** maplibre-gl 6.22 has the globe (`setProjection`). MapLibre Native 6.31.0, under maplibre-react-native
+  11.5.2, has none: its headers and binary have no globe, and its globe pull request, opened in August 2026 and about
+  30,000 lines, has no release date. `MapSurface.tsx` (native) ignores `projection`; apps give the phones flat cameras.
+- **`vertical-perspective` throughout**, not maplibre-gl's `globe`, which is that from zoom 0 to 11 and turns into Web
+  Mercator from 11 to 12: the math (`src/geo/globe.ts`) follows one projection at every zoom. How it looks zoomed far
+  in (up to `MAX_ZOOM` 16) wasn't checked.
+- **The math is MapLibre's** (`vertical_perspective_camera_math.ts` and `globe_utils.ts` in maplibre-gl's source): the
+  globe's radius `worldSize / 2π / cos(centerLat)` (the latitude clamped at 85.051129°), the camera
+  `0.5 / tan(fov / 2) · height` from the middle of the map (fov 0.6435011087932844), the sphere turned by the middle's
+  latitude and longitude, and padding as a shift of the picture's middle (`getCenterOffset`, the projection matrix's
+  [8] and [9]: a pure 2D move). Checked against maplibre-gl's own `map.project` in AtlasTastic's web dev server
+  (2026-12-18, through a temporary `globalThis` hook in the yalc copy, since removed): within 0.007 points on the near
+  side at zoom 1.3, exact to the hundredth at zoom 8, with the pole in view, and with an offset.
+- **A globe camera's `zoom` is the globe's size** (MapLibre's over the equator): MapLibre's zoom scales the globe by
+  1 / cos of the middle's latitude, so with its zoom held a pan north swells the globe. `mapLibreZoom` turns one into
+  the other for `jumpTo`, and the web map's `minZoom` is -4 so a globe camera over a pole can get small.
+- **`offset`** is MapLibre's padding: the globe is always drawn round the camera's middle, and with no offset that's the
+  screen's middle, so a board can't be framed in a room near the top of the screen (AtlasTastic's loadout, over its
+  frosted sheet, showed the globe behind the sheet). `globeFitCamera` sets one; `MapSurface.web.tsx` hands it to
+  `jumpTo` as padding (`paddingOf`, twice the offset on one side).
+- **Pans** follow MapLibre's globe (`computeGlobePanCenter`): east and west by 1 / cos(latitude), eased from zoom 7 to 3
+  to stop at 60°; the middle no further north or south than Web Mercator's edge, where the tiles stop. MapLibre fills
+  the polar caps past it.
+- **Round the back:** `globeToScreen` puts a hidden place on the rim, so `projectPolygons` and the hit tests keep working
+  for an outline over the horizon. `globeFromScreen` gives a point off the globe the nearest point of its rim.
+- **Renamed** for it, the flat functions behind the dispatchers: `mercatorToScreen`, `mercatorFromScreen`,
+  `mercatorMinZoom`, `mercatorFitCamera`, `mercatorWorldCamera`, `mercatorLerpCamera` and `mercatorBoundsInView` (from
+  AtlasTastic's Find) in `mercator.ts`; the public names (`projectToScreen` and the rest) are in `projection.ts` and
+  dispatch by the camera. `zoomAround`'s last argument is the camera it zooms from (it was nothing: always flat).
+- **For How Big?**: a Flat or Globe setting, flat by default, since its surprise is Mercator's swelling (Jay hasn't
+  decided). Its own copy of the camera code would move here first (its move, above).
+
 ## Commands
 
 `npm run verify` runs lint, tests (Jest with the fleet's 70% coverage floor), the typecheck and the build. Try a change
-in an app from a packed build (`npm run build && npm pack`, then `npm install --no-save <tgz>` in the app), never yalc.
+in an app through yalc, always (Jay, 2026-12-18: "I prefer to ALWAYS use yalc"): `yalc publish` here, `yalc add
+@tastic/map` and `npm install` in the app, then `npm run build && yalc push` here after each change. Never a packed
+tarball or `npm link`.
 
 ## Release
 
 On npm since 2026-12-09, on GitHub at `jayrdeaton/React-Native-Game-Map` (public, homepage the npm page). Jay
 published 0.1.0 by hand, added the repo (workflow `publish.yml`) as its trusted publisher, and released 0.1.1 through it
 (a version bump only, published with provenance). Now `npm run release:minor` (or patch) pushes a tag and `publish.yml`
-publishes it. AtlasTastic is on `^0.1.1` from npm.
+publishes it. 0.2.0 (`onReady`) and 0.3.0 (the globe, 2026-12-18) went out that way. AtlasTastic is on `^0.3.0`.
 
 ## Working rules
 

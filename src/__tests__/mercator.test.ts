@@ -1,4 +1,5 @@
-import { fitCamera, FLIGHT_MAX_MS, FLIGHT_MIN_MS, flightMs, latFromMercatorY, type MapCamera, mercatorBounds, mercatorX, mercatorY, minZoomFor, projectToScreen, TILE_SIZE, unprojectFromScreen, worldCamera } from '../geo/mercator'
+import { FLIGHT_MAX_MS, FLIGHT_MIN_MS, flightMs, latFromMercatorY, type MapCamera, mercatorBounds, mercatorX, mercatorY, TILE_SIZE } from '../geo/mercator'
+import { fitCamera, minZoomFor, projectToScreen, unprojectFromScreen, worldCamera } from '../geo/projection'
 
 describe('mercator', () => {
   it('puts the equator and the prime meridian in the middle of the world', () => {

@@ -42,7 +42,9 @@ export type MapSurfaceProps = {
   // and draws the sources on it again.
   mapStyle: StyleSpecification
   // Where the map looks. The map's own gestures are all off: it jumps to this camera whenever it changes, so the app
-  // moves it, from the UI thread or from React.
+  // moves it, from the UI thread or from React. A globe camera (`projection: 'globe'`) draws a globe on the web, its
+  // projection read once, from `startCamera`. MapLibre Native has no globe yet (2026-12-18), so on the phones it would
+  // draw the flat map with the globe's math: hand them flat cameras.
   camera: SharedValue<MapCamera>
   // Where the map looks when it's first made.
   startCamera: MapCamera

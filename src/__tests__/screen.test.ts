@@ -1,4 +1,4 @@
-import { projectToScreen } from '../geo/mercator'
+import { projectToScreen } from '../geo/projection'
 import { distanceToEdges, inPolygons, inRing, projectPolygons } from '../geo/screen'
 
 const square = (x: number, y: number, size: number) => [

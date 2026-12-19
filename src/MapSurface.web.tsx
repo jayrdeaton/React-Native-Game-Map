@@ -6,6 +6,7 @@ import { StyleSheet, View } from 'react-native'
 import { type SharedValue, useAnimatedReaction } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 
+import { mapLibreZoom } from './geo/globe'
 import type { MapCamera } from './geo/mercator'
 import { isAnimatedSource, type MapSurfaceProps } from './mapSources'
 import { newSynced, syncSources, type SyncTarget } from './syncSources'
@@ -13,6 +14,14 @@ import { newSynced, syncSources, type SyncTarget } from './syncSources'
 // maplibre-gl's worker, copied into the app's public/ folder on install (the copy-maplibre-worker command), under the
 // app's base URL when it has one.
 const WORKER_URL = `${process.env.EXPO_BASE_URL ?? ''}/maplibre-gl-worker.mjs`
+
+// MapLibre's padding for a camera's offset (MapCamera): padding moves the picture's middle by half its difference
+// either way, so twice the offset on one side.
+function paddingOf(view: MapCamera): { top: number; bottom: number; left: number; right: number } {
+  const x = view.offset?.x ?? 0
+  const y = view.offset?.y ?? 0
+  return { top: Math.max(0, 2 * y), bottom: Math.max(0, -2 * y), left: Math.max(0, 2 * x), right: Math.max(0, -2 * x) }
+}
 
 type AnimatedProps = {
   map: MapLibreMap | null
@@ -72,8 +81,15 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
       if (cancelled || !container) return
       maplibre.setWorkerUrl(WORKER_URL)
       const { mapStyle: style, view } = start.current
-      created = new maplibre.Map({ container, style, center: view.center, zoom: view.zoom, interactive: false, attributionControl: false })
+      // The globe is maplibre-gl's vertical perspective throughout: its 'globe' turns into Web Mercator from zoom 11 to
+      // 12, which the camera math (globe.ts) doesn't follow. Its zoom isn't the camera's (mapLibreZoom), and its least
+      // is lowered to let the camera's globe get small.
+      const globe = view.projection === 'globe'
+      created = new maplibre.Map({ container, style, center: view.center, zoom: mapLibreZoom(view), minZoom: globe ? -4 : 0, interactive: false, attributionControl: false })
+      created.setPadding(paddingOf(view))
       created.on('style.load', () => {
+        // Every style loaded (the app's, and maplibre-gl's own rebuilds) starts in its own projection.
+        if (globe) created?.setProjection({ type: 'vertical-perspective' })
         loadedStyle.current = created?.style ?? null
         synced.current = newSynced()
         setStyleLoads((count) => count + 1)
@@ -103,7 +119,7 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   }, [map, styleLoads, sources, latest])
 
   const moveCamera = (view: MapCamera) => {
-    map?.jumpTo({ center: view.center, zoom: view.zoom })
+    map?.jumpTo({ center: view.center, zoom: mapLibreZoom(view), padding: paddingOf(view) })
   }
 
   useAnimatedReaction(

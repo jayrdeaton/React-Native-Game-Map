@@ -3,7 +3,8 @@ import type { LonLat } from './types'
 // Web Mercator as MapLibre draws it: at zoom z the whole world is TILE_SIZE · 2^z points wide, on
 // iOS, Android and the web alike. The app sets the map's camera itself and never lets the map move on
 // its own, so these give the exact screen position of any point, which is how a drag on the screen
-// becomes a new place on the globe and a drag or a pinch moves the camera (camera.ts).
+// becomes a new place on the globe and a drag or a pinch moves the camera (camera.ts). The globe's are
+// in globe.ts, and projection.ts picks between them by the camera's projection.
 
 export const TILE_SIZE = 512
 
@@ -12,7 +13,19 @@ export const MAX_MERCATOR_LAT = 85.0511
 
 const RADIANS = Math.PI / 180
 
-export type MapCamera = { center: LonLat; zoom: number }
+// How the map draws the world: flat in Web Mercator, or on a globe (maplibre-gl's vertical perspective, on the web
+// only until MapLibre Native has one; globe.ts).
+export type MapProjection = 'mercator' | 'globe'
+
+// Where the map looks. `projection` is Web Mercator unless it's 'globe', where `zoom` is the globe's size rather than
+// MapLibre's own zoom (globe.ts, mapLibreZoom). `offset` is where on the screen a globe camera's middle sits, in points
+// from the screen's middle (MapLibre's padding, which moves the whole picture): the globe is drawn round it, so one
+// framed in part of the screen (above a panel) sits in that part. A flat camera has none: it frames part of the screen
+// by moving its middle instead.
+export type MapCamera = { center: LonLat; zoom: number; projection?: MapProjection; offset?: ScreenOffset }
+
+// Points right and down from the screen's middle.
+export type ScreenOffset = { x: number; y: number }
 
 // A camera and the size of the map it looks through.
 export type MapFrame = MapCamera & { width: number; height: number }
@@ -40,7 +53,7 @@ export function latFromMercatorY(y: number): number {
   return (2 * Math.atan(Math.exp((0.5 - y) * 2 * Math.PI)) - Math.PI / 2) / RADIANS
 }
 
-export function projectToScreen(frame: MapFrame, lon: number, lat: number): { x: number; y: number } {
+export function mercatorToScreen(frame: MapFrame, lon: number, lat: number): { x: number; y: number } {
   'worklet'
   const worldSize = TILE_SIZE * Math.pow(2, frame.zoom)
   return {
@@ -49,7 +62,7 @@ export function projectToScreen(frame: MapFrame, lon: number, lat: number): { x:
   }
 }
 
-export function unprojectFromScreen(frame: MapFrame, x: number, y: number): LonLat {
+export function mercatorFromScreen(frame: MapFrame, x: number, y: number): LonLat {
   'worklet'
   const worldSize = TILE_SIZE * Math.pow(2, frame.zoom)
   return [lonFromMercatorX(mercatorX(frame.center[0]) + (x - frame.width / 2) / worldSize), latFromMercatorY(mercatorY(frame.center[1]) + (y - frame.height / 2) / worldSize)]
@@ -86,7 +99,7 @@ export const MAX_ZOOM = 16
 // drew the map somewhere other than where the app thought it was. On a phone that's above MIN_ZOOM: a
 // continent framed with another wanted further out, and the moved place's name sat 27 points off its
 // spot on the map (2026-12-03).
-export function minZoomFor(height: number): number {
+export function mercatorMinZoom(height: number): number {
   'worklet'
   return Math.max(MIN_ZOOM, Math.log2(height / TILE_SIZE))
 }
@@ -108,13 +121,13 @@ export function clampCenterY(y: number, zoom: number, height: number): number {
   return halfView >= 0.5 ? 0.5 : Math.min(1 - halfView, Math.max(halfView, y))
 }
 
-export function fitCamera(bounds: MercatorBounds, width: number, height: number, fill: number, padding: MapPadding = NO_PADDING): MapCamera {
+export function mercatorFitCamera(bounds: MercatorBounds, width: number, height: number, fill: number, padding: MapPadding = NO_PADDING): MapCamera {
   const spanX = Math.max(bounds.maxX - bounds.minX, 1e-9)
   const spanY = Math.max(bounds.maxY - bounds.minY, 1e-9)
   const innerWidth = Math.max(1, width - padding.left - padding.right)
   const innerHeight = Math.max(1, height - padding.top - padding.bottom)
   const scale = Math.min((innerWidth * fill) / spanX, (innerHeight * fill) / spanY)
-  const zoom = Math.max(minZoomFor(height), Math.min(MAX_ZOOM, Math.log2(scale / TILE_SIZE)))
+  const zoom = Math.max(mercatorMinZoom(height), Math.min(MAX_ZOOM, Math.log2(scale / TILE_SIZE)))
   // The camera looks at the middle of the whole map, so it's moved by however far the middle of the
   // padded part is from it.
   const worldSize = TILE_SIZE * Math.pow(2, zoom)
@@ -129,15 +142,15 @@ export function fitCamera(bounds: MercatorBounds, width: number, height: number,
 
 // The whole world across, for the map before anything is compared, as far as the map's height lets it
 // zoom out (minZoomFor) and held inside the world (clampCenterY).
-export function worldCamera(width: number, height: number): MapCamera {
-  const zoom = Math.max(minZoomFor(height), Math.log2(width / TILE_SIZE))
+export function mercatorWorldCamera(width: number, height: number): MapCamera {
+  const zoom = Math.max(mercatorMinZoom(height), Math.log2(width / TILE_SIZE))
   return { center: [10, latFromMercatorY(clampCenterY(mercatorY(25), zoom, height))], zoom }
 }
 
 // The camera `t` of the way (0 to 1) from `from` to `to`, moving straight across the map (in Web
 // Mercator, the short way round the world) and zooming evenly: how the app animates the camera itself,
 // a frame at a time, so the moved place can stay put on the screen while the map moves under it.
-export function lerpCamera(from: MapCamera, to: MapCamera, t: number): MapCamera {
+export function mercatorLerpCamera(from: MapCamera, to: MapCamera, t: number): MapCamera {
   'worklet'
   let lonStep = to.center[0] - from.center[0]
   if (lonStep > 180) lonStep -= 360
@@ -161,4 +174,17 @@ export function flightMs(from: MapCamera, to: MapCamera, width: number): number 
   const screens = (Math.hypot(across, down) * worldSize) / Math.max(1, width)
   const ms = FLIGHT_MIN_MS + 300 * Math.log2(1 + screens) + 100 * Math.abs(to.zoom - from.zoom)
   return Math.round(Math.min(FLIGHT_MAX_MS, ms))
+}
+
+// Whether all of `bounds` is inside the part of the map within `padding`, in the copy of the world nearest the camera.
+export function mercatorBoundsInView(bounds: MercatorBounds, frame: MapFrame, padding: MapPadding = NO_PADDING): boolean {
+  const worldSize = TILE_SIZE * Math.pow(2, frame.zoom)
+  const middleX = (bounds.minX + bounds.maxX) / 2
+  const centerX = mercatorX(frame.center[0])
+  const shift = Math.round(centerX - middleX)
+  const left = centerX - (frame.width / 2 - padding.left) / worldSize
+  const right = centerX + (frame.width / 2 - padding.right) / worldSize
+  const top = mercatorY(frame.center[1]) - (frame.height / 2 - padding.top) / worldSize
+  const bottom = mercatorY(frame.center[1]) + (frame.height / 2 - padding.bottom) / worldSize
+  return bounds.minX + shift >= left && bounds.maxX + shift <= right && bounds.minY >= top && bounds.maxY <= bottom
 }

@@ -1,5 +1,6 @@
 import { panCamera, pinchBase, pinchCamera, zoomAround } from '../geo/camera'
-import { clampCenterY, lerpCamera, mercatorY, projectToScreen, TILE_SIZE, unprojectFromScreen } from '../geo/mercator'
+import { clampCenterY, mercatorY, TILE_SIZE } from '../geo/mercator'
+import { lerpCamera, projectToScreen, unprojectFromScreen } from '../geo/projection'
 import { wrapLon } from '../geo/sphere'
 
 const frame = { center: [0, 0] as [number, number], zoom: 3, width: 400, height: 600 }

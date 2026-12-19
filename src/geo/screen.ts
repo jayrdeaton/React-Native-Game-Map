@@ -1,10 +1,12 @@
-import { type MapFrame, projectToScreen } from './mercator'
+import type { MapFrame } from './mercator'
+import { projectToScreen } from './projection'
 import { unwrapLon } from './sphere'
 
 // Outlines on the screen, for telling which shape a finger came down on.
 
 // The outlines of `polygons` (lon/lat MultiPolygon coordinates) as screen points through `frame`,
-// moved by a whole turn of longitude to the copy of the world nearest the camera. From HowBig's
+// moved by a whole turn of longitude to the copy of the world nearest the camera. On the globe, what's round
+// the back is put on its rim (globeToScreen). From HowBig's
 // projectRings (src/geo/outlineSnap.ts), keeping each polygon's rings together.
 export function projectPolygons(polygons: number[][][][], frame: MapFrame): number[][][][] {
   'worklet'

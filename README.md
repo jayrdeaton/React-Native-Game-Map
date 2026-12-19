@@ -2,9 +2,9 @@
 
 True-size maps on MapLibre for React Native and the web. A map the app moves itself (every gesture of the map's own is
 off), GeoJSON sources and layers drawn from props or straight from the UI thread, OpenFreeMap's light and dark styles
-with trims and an offline fallback, the scroll wheel on the web, and the geo math under it: Web Mercator as MapLibre
-draws it, shapes turned across the sphere so they keep their true size and outline wherever they're moved, camera
-fitting, pan and pinch about the fingers, and outlines put on the screen for hit tests.
+with trims and an offline fallback, the scroll wheel on the web, and the geo math under it: Web Mercator and, on the
+web, maplibre-gl's globe as MapLibre draws them, shapes turned across the sphere so they keep their true size and outline
+wherever they're moved, camera fitting, pan and pinch about the fingers, and outlines put on the screen for hit tests.
 
 Part of the `@tastic` game packages; the map under AtlasTastic, taken from How Big?.
 
@@ -80,13 +80,13 @@ its own that can't be turned off. Show the map's credit yourself ("© OpenStreet
 
 ### `MapSurface`
 
-| Prop              | Type                     |                                                                                                                                                                                                                                                    |
-| ----------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mapStyle`        | `StyleSpecification`     | The style, such as `useMapStyle`'s, trimmed as you like. A new object is a new style: the map loads it and draws the sources on it again.                                                                                                          |
-| `camera`          | `SharedValue<MapCamera>` | Where the map looks. It jumps there whenever the value changes, from the UI thread or from React.                                                                                                                                                  |
-| `startCamera`     | `MapCamera`              | Where the map looks when it's first made.                                                                                                                                                                                                          |
-| `sources`         | `readonly MapSource[]`   | Drawn on top of the style (or under a layer's `beforeId`), in order. Keep the array and each source's data the same objects between renders unless they've changed: on the web a changed source's data is sent to maplibre-gl's worker again.      |
-| `width`, `height` | `number`                 | The map's size in points. It fills its parent; on the web maplibre-gl is sized by these.                                                                                                                                                           |
+| Prop              | Type                     |                                                                                                                                                                                                                                                |
+| ----------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mapStyle`        | `StyleSpecification`     | The style, such as `useMapStyle`'s, trimmed as you like. A new object is a new style: the map loads it and draws the sources on it again.                                                                                                      |
+| `camera`          | `SharedValue<MapCamera>` | Where the map looks. It jumps there whenever the value changes, from the UI thread or from React.                                                                                                                                              |
+| `startCamera`     | `MapCamera`              | Where the map looks when it's first made. Its `projection` is read once: a globe camera draws the globe on the web for the map's life (The globe, below).                                                                                      |
+| `sources`         | `readonly MapSource[]`   | Drawn on top of the style (or under a layer's `beforeId`), in order. Keep the array and each source's data the same objects between renders unless they've changed: on the web a changed source's data is sent to maplibre-gl's worker again.  |
+| `width`, `height` | `number`                 | The map's size in points. It fills its parent; on the web maplibre-gl is sized by these.                                                                                                                                                       |
 | `onReady`         | `() => void`, optional   | 0.2.0+. Called once, the first time the map has drawn its tiles and the sources (maplibre-gl's first `idle` after they're added; MapLibre Native's `onDidFinishRenderingMapFully`), for fading a map in. It may never come (no tiles offline). |
 
 ### `MapSource` and `MapLayer`
@@ -137,16 +137,45 @@ Trim the style in a `useMemo` of your own:
 `ref` points at, on the web: where the pointer is in the view, how far it scrolled (positive down), and whether Shift
 was down. The page doesn't scroll under it. On iOS and Android it does nothing (two fingers do its work).
 
+## The globe
+
+0.3.0+. A camera whose `projection` is `'globe'` draws maplibre-gl's globe on the web (its
+`vertical-perspective` projection at every zoom), where a place keeps its size wherever it goes, rather than swelling
+toward the poles as on Web Mercator. **MapLibre Native has no globe yet**: on iOS and Android a globe camera would be
+drawn flat while the math put things on a sphere, so give the phones flat cameras:
+
+```tsx
+const projection: MapProjection = Platform.OS === 'web' ? 'globe' : 'mercator'
+const startCamera = fitCamera(bounds, width, height, 0.9, padding, projection)
+```
+
+- **The camera carries the projection.** `projectToScreen`, `unprojectFromScreen`, `panCamera`, `pinchBase`,
+  `pinchCamera`, `lerpCamera`, `boundsInView` and `projectPolygons` follow it; `fitCamera`, `worldCamera` and
+  `minZoomFor` take it as their last argument, and `zoomAround` takes the camera it zooms from.
+- **A globe camera's `zoom` is the globe's size**, MapLibre's zoom over the equator: MapLibre's own grows toward the
+  poles, so the map is handed `mapLibreZoom(camera)` and a pan keeps the globe the same size.
+- **`offset`** is where on the screen a globe camera's middle sits, in points from the screen's middle (MapLibre's
+  padding). The globe is always drawn round it, so `fitCamera` with padding sets one, putting the globe in the part of
+  the map inside the padding (above a panel, say). A flat camera has none.
+- **Sizes on the screen:** `pointsPerDegree(camera, lat)` is how many points a degree of the globe takes at a latitude,
+  1 / cos(latitude) more toward the poles on the flat map and the same everywhere on the globe.
+- **Round the back:** `projectToScreen` puts a place on the far side on the rim, in its direction from the middle, so an
+  outline over the horizon follows the rim; `onNearSide` says which side a place is on. `unprojectFromScreen` gives a
+  point off the globe the nearest point of its rim.
+- The globe's math matches maplibre-gl's own `map.project` to well under a point (checked in AtlasTastic, 2026-12-18).
+
 ## The geo math
 
 Everything here is also on `@tastic/map/geo`. The functions marked `'worklet'` in the source run on the UI thread too.
 
 | Area          | Exports                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Types         | `LonLat` (`[lon, lat]`), `GeoPolygon` (a GeoJSON Polygon or MultiPolygon), `MapCamera` (`{ center, zoom }`), `MapFrame` (a camera and the map's size), `MapPadding`, `MercatorBounds`, `Vec3`, `PreparedShape`                                                                                                                                                                                                                                                                                    |
-| Web Mercator  | `TILE_SIZE` (512), `MAX_MERCATOR_LAT`, `MIN_ZOOM`, `MAX_ZOOM`, `mercatorX`, `mercatorY`, `lonFromMercatorX`, `latFromMercatorY`, `projectToScreen`, `unprojectFromScreen`                                                                                                                                                                                                                                                                                                                         |
-| The camera    | `mercatorBounds`, `boundsCenter`, `fitCamera` (shapes filling a share of the map, with padding), `worldCamera`, `minZoomFor` and `clampCenterY` (where MapLibre itself stops), `lerpCamera`, `flightMs`, `FLIGHT_MIN_MS`, `FLIGHT_MAX_MS`, `NO_PADDING`                                                                                                                                                                                                                                           |
-| Gestures      | `panCamera` (a drag), `pinchBase` and `pinchCamera` (a pinch about the fingers, re-based when the finger count changes), `zoomAround` (a zoom about a point)                                                                                                                                                                                                                                                                                                                                      |
+| Types         | `LonLat` (`[lon, lat]`), `GeoPolygon` (a GeoJSON Polygon or MultiPolygon), `MapCamera` (`{ center, zoom, projection?, offset? }`), `MapProjection` (`'mercator'` or `'globe'`), `ScreenOffset` (`{ x, y }`), `MapFrame` (a camera and the map's size), `MapPadding`, `MercatorBounds`, `Vec3`, `PreparedShape`                                                                                                                                                                                    |
+| Web Mercator  | `TILE_SIZE` (512), `MAX_MERCATOR_LAT`, `MIN_ZOOM`, `MAX_ZOOM`, `mercatorX`, `mercatorY`, `lonFromMercatorX`, `latFromMercatorY`                                                                                                                                                                                                                                                                                                                                                                   |
+| The globe     | `mapLibreZoom` (the zoom to hand MapLibre for a camera), `onNearSide`, `globeRadius`, `globeRimRadius` and `zoomForRim` (the globe's size on the screen), `globeCameraDistance`, `GLOBE_FOV`                                                                                                                                                                                                                                                                                                      |
+| Either        | `projectToScreen`, `unprojectFromScreen`, `pointsPerDegree` (points a degree of the globe takes at a latitude), `boundsInView` (a box all inside the map, or the part inside some padding)                                                                                                                                                                                                                                                                                                        |
+| The camera    | `mercatorBounds`, `boundsCenter`, `fitCamera` (shapes filling a share of the map, with padding, flat or on the globe), `worldCamera`, `minZoomFor` and `clampCenterY` (where MapLibre itself stops; on the globe a third of the map's height across), `lerpCamera`, `flightMs`, `FLIGHT_MIN_MS`, `FLIGHT_MAX_MS`, `NO_PADDING`                                                                                                                                                                    |
+| Gestures      | `panCamera` (a drag; on the globe it turns, as MapLibre's globe pans), `pinchBase` and `pinchCamera` (a pinch about the fingers, re-based when the finger count changes), `zoomAround` (a zoom about a point, given the camera it zooms from)                                                                                                                                                                                                                                                     |
 | True size     | `prepareShape` (a shape ready to move: its middle, its outline as vectors, its label point), `placeShape` (moved to a spot, turned, and optionally scaled, by turning it across the sphere), `placeLabel`, `placementMatrix`, `scaleAbout`, `clampLatToMap` and `fitsOnMap` (stop a shape a degree inside Mercator's edge, `OVERLAY_LAT_LIMIT`), `sphereCenter`, `labelPoint` (the pole of inaccessibility of the largest part), `toVector`, `toLonLat`, `unwrapGeometry`, `unwrapLon`, `wrapLon` |
 | On the screen | `projectPolygons` (outlines as screen points, in the copy of the world nearest the camera), `inPolygons`, `inRing`, `distanceToEdges`                                                                                                                                                                                                                                                                                                                                                             |
 
@@ -156,12 +185,15 @@ Everything here is also on `@tastic/map/geo`. The functions marked `'worklet'` i
 npm run verify   # lint, tests, typecheck, build
 ```
 
-Try a change in an app from a packed build, never yalc:
+Try a change in an app through yalc:
 
 ```bash
-npm run build && npm pack
-cd ../AtlasTastic && npm install --no-save ../React-Native-Game-Map/tastic-map-<version>.tgz
+yalc publish
+cd ../AtlasTastic && yalc add @tastic/map && npm install
 ```
+
+After each change, `npm run build && yalc push` here (`yalc push` doesn't build). Keep the app's `file:.yalc/...` in
+`package.json` and its lockfile out of commits until the package is released.
 
 ## License
 
