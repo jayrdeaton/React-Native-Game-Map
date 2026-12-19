@@ -65,6 +65,28 @@ Mostly import swaps and deleting How Big?'s copies (the plan's table). What it n
 - **The map capture** for its share image (`createStaticMapImage` on native, the canvas in a `render` event on the web).
 - **Its paint transitions** (the places fading in after a flight, `*-opacity-transition`) and `beforeId` under the
   style's names, which `MapLayer` already takes (read only when a layer is added).
+- **A layer's `beforeId` must never change once it's on the map** (How Big?, 2026-12-10). MapLibre React Native 11.5
+  on Android crashes when it does: set to none, `MLRNLayer.setBelowLayerID` runs `addBelow(mBelowLayerID!!)` on null,
+  and set to another id while a new style loads, `MLRNMapView.waitForLayer` can read `style!!` before it's there.
+  Google Play rejected How Big? 1.0.0 for it (its Place names switch cleared the places' `beforeId`). How Big? now
+  puts a hidden layer of its own (`PLACES_SLOT`, `withPlacesSlot` in its `useMapStyle.ts`) in every style it hands the
+  map, under the names, last with names off and on the blank fallback, and its layers always go under that. Bring
+  that here with the move (the trims, `fallbackStyle` and the docs saying a `beforeId` must stay put).
+- **Borders you can see** (How Big?, 2026-12-11): Positron draws state and province lines (`boundary_3`) only from
+  zoom 8, so a state-sized view in light mode had none, and Dark draws its borders barely off its land (1.4:1 and
+  1.3:1 against Positron's 1.87 and 1.89). How Big?'s `withClearBorders` drops `boundary_3`'s `minzoom` (the tiles
+  below zoom 8 carry admin level 4 alone) and grays Dark's `boundary_state` to 34% and `boundary_country_*` to 38%,
+  which match Positron's contrast. A trim to bring here with the move, alongside `withoutBoundaries`.
+- **A shape that moves every frame is drawn by the app, not MapLibre** (How Big?, 2026-12-11). How Big? set its moved
+  place as GeoJSON from the UI thread while the camera reached MapLibre through the JS thread's `jumpTo`; MapLibre
+  takes new GeoJSON in the background (Android parses it on a thread of its own, then tiles it on its workers), so
+  during a pan the shape lagged the camera by a few frames and flickered, worst on Android. MapLibre's synchronous
+  GeoJSON update (Android 13.6's `GeoJsonOptions.withSynchronousUpdate`, iOS's
+  `MLNShapeSourceOptionSynchronousUpdate`) would do it, but maplibre-react-native 11.5.2 doesn't expose it. How Big?
+  now draws it as an SVG path over the map (`MovedPlaceShape`, `movedShapePath` in its `mapFeatures.ts`,
+  `react-native-svg`), projected on the UI thread from the same camera value, and its share image draws the path too.
+  AtlasTastic's pieces under a drag would flicker the same way. Bring `MovedPlaceShape` here with `MovedPlaceName`
+  (they share `usePlaceFade`), with `react-native-svg` as a peer.
 - `MovedPlaceName`, `mainLandmass.ts`, `simplifyShape.ts`, `computeArea.ts` and `outlineSnap.ts` (the plan's table).
 - Check `npx expo-updates fingerprint:generate` before sending it as an update: How Big?'s `postinstall` changes to
   `copy-maplibre-worker`, and `package.json`'s scripts feed its fingerprint.
