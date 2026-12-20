@@ -4,8 +4,8 @@ import { newSynced, syncSources, type SyncTarget } from '../syncSources'
 const collection = (name: string): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name }, geometry: { type: 'Point', coordinates: [0, 0] } }] })
 
 // A stand-in for maplibre-gl's map: its sources' data, its layers in drawing order, and every call made.
-function fakeMap(styleLayers: string[] = []) {
-  const sources = new Map<string, { data: GeoJSON.FeatureCollection; tolerance?: number }>()
+function fakeMap(styleLayers: string[] = [], styleSources: string[] = []) {
+  const sources = new Map<string, { data: GeoJSON.FeatureCollection; tolerance?: number }>(styleSources.map((id) => [id, { data: collection(id) }]))
   const layers: { id: string; spec: Record<string, unknown> }[] = styleLayers.map((id) => ({ id, spec: { id } }))
   const calls: string[] = []
   const indexOf = (id: string) => layers.findIndex((layer) => layer.id === id)
@@ -175,5 +175,41 @@ describe('syncSources', () => {
     const fresh = fakeMap(['background'])
     syncSources(fresh.map, sources, newSynced(), new Map())
     expect(fresh.order()).toEqual(['background', 'a-fill'])
+  })
+
+  describe("a style source's layers", () => {
+    const rivers = (): MapSource => ({ id: 'rivers:tiles', styleSource: 'tiles', layers: [{ id: 'waterway', type: 'line', 'source-layer': 'waterway', paint: { 'line-width': 1 } }] })
+
+    it("are drawn from the style's own source, under the layers listed after them, with no source of their own", () => {
+      const fake = fakeMap(['background', 'water'], ['tiles'])
+      syncSources(fake.map, [rivers(), { id: 'a', data: collection('a'), layers: [fill('a-fill')] }], newSynced(), new Map())
+      expect(fake.order()).toEqual(['background', 'water', 'waterway', 'a-fill'])
+      expect(fake.calls).not.toContain('addSource rivers:tiles')
+    })
+
+    it('come under the layers already there when listed before them', () => {
+      const fake = fakeMap(['background'], ['tiles'])
+      const a: MapSource = { id: 'a', data: collection('a'), layers: [fill('a-fill')] }
+      const synced = newSynced()
+      syncSources(fake.map, [a], synced, new Map())
+      syncSources(fake.map, [rivers(), a], synced, new Map())
+      expect(fake.order()).toEqual(['background', 'waterway', 'a-fill'])
+    })
+
+    it('go when no longer listed, and the source stays', () => {
+      const fake = fakeMap(['background'], ['tiles'])
+      const synced = newSynced()
+      syncSources(fake.map, [rivers()], synced, new Map())
+      syncSources(fake.map, [], synced, new Map())
+      expect(fake.order()).toEqual(['background'])
+      expect(fake.sources.has('tiles')).toBe(true)
+      expect(fake.calls).not.toContain('removeSource tiles')
+    })
+
+    it('are left out of a style without that source, and the rest still drawn in order', () => {
+      const fake = fakeMap(['background'])
+      syncSources(fake.map, [rivers(), { id: 'a', data: collection('a'), layers: [fill('a-fill'), line('a-line')] }], newSynced(), new Map())
+      expect(fake.order()).toEqual(['background', 'a-fill', 'a-line'])
+    })
   })
 })

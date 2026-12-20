@@ -91,11 +91,16 @@ its own that can't be turned off. Show the map's credit yourself ("© OpenStreet
 
 ### `MapSource` and `MapLayer`
 
-A source is `{ id, layers, tolerance?, data }` or `{ id, layers, tolerance?, animatedData }`:
+A source is `{ id, layers, tolerance?, data }`, `{ id, layers, tolerance?, animatedData }` or `{ id, layers, styleSource }`:
 
 - `data: GeoJSON.FeatureCollection` is drawn again whenever a new object is passed.
 - `animatedData: SharedValue<GeoJSON.FeatureCollection>` is drawn again every frame it changes, without a render: on
   iOS and Android it goes straight from the UI thread to MapLibre Native.
+- `styleSource` (0.4.0+) draws the layers from one of the style's own sources, its vector tiles, by the style's name
+  for it, rather than from data of yours: a part of the style taken out of it and drawn back while you list it, so it
+  comes and goes without the style being loaded again (`styleLayersOf`, below). Its layers have a `source-layer`. They
+  go over the style and under your other layers, and are left out while the style hasn't got that source (the blank
+  style offline).
 - `tolerance` is how far MapLibre simplifies a shape as it cuts it into tiles (its default is 0.375). `0` keeps every
   point, which a fill with narrow straits needs, or it crosses itself and draws stray slivers.
 
@@ -110,6 +115,7 @@ hasn't got.
 | `featureColor(fallback)`   | A color expression: each feature's own `color` property, else `fallback`.                                                                   |
 | `TILE_GRID`                | MapLibre's tile grid, 8,192 to a tile: a GeoJSON source's points are snapped to it, `TILE_GRID × 2^zoom` across the world at a tile's zoom. |
 | `isAnimatedSource(source)` | Whether a source has `animatedData`.                                                                                                        |
+| `isStyleSource(source)`    | Whether a source has `styleSource` (0.4.0+).                                                                                                |
 
 ## The style
 
@@ -130,6 +136,18 @@ Trim the style in a `useMemo` of your own:
 
 `lastLabelsStart(style)` is the first of the style's closing run of name layers, for a layer's `beforeId`, and
 `canDrawNames(style)` says whether it has glyphs.
+
+To show or hide borders or rivers without loading the style again (0.4.0+), give the map the style trimmed of them and
+list `styleLayersOf(style, part)` among its sources while you want them, `part` (`StylePart`) being `'boundaries'` or
+`'rivers'`. It gives the layers `withoutBoundaries` or `withoutRivers` takes out, as style sources, one for each of the
+style's sources they're drawn from (the wide rivers' water as a copy of each `water` fill layer, of the `river` class
+alone, named `<layer>-river`). Each keeps its own id, so never list them with a style that still has them.
+
+```tsx
+const style = useMemo(() => full && withoutRivers(withoutBoundaries(full)), [full])
+const borders = useMemo(() => (full ? styleLayersOf(full, 'boundaries') : []), [full])
+const sources = useMemo(() => [...(showBorders ? borders : []), ...mine], [showBorders, borders, mine])
+```
 
 ## The wheel
 

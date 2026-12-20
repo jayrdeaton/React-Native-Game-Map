@@ -43,7 +43,8 @@ function AnimatedSource({ map, id, animatedData, latest }: AnimatedProps) {
     (data) => {
       scheduleOnRN(show, data)
     },
-    [map]
+    // A new shared value (one map kept while what it draws changes hands) is followed from then on.
+    [map, animatedData]
   )
   return null
 }
@@ -127,7 +128,7 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
     (view) => {
       scheduleOnRN(moveCamera, view)
     },
-    [map]
+    [map, camera]
   )
 
   useEffect(() => {

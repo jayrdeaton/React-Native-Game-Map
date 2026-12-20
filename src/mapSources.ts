@@ -4,8 +4,9 @@ import type { SharedValue } from 'react-native-reanimated'
 import type { MapCamera } from './geo/mercator'
 
 // What MapSurface draws over the map: GeoJSON sources, each with the layers drawn from it, in order. A layer is a
-// MapLibre style layer (fill, line, circle or symbol) without its `source`, which is the one it's listed under.
-type WithoutSource<T> = T extends unknown ? Omit<T, 'source' | 'source-layer'> : never
+// MapLibre style layer (fill, line, circle or symbol) without its `source`, which is the one it's listed under. Only a
+// layer drawn from the style's own tiles (a `styleSource`) has a `source-layer`.
+type WithoutSource<T> = T extends unknown ? Omit<T, 'source'> : never
 
 export type MapLayer = WithoutSource<FillLayerSpecification | LineLayerSpecification | CircleLayerSpecification | SymbolLayerSpecification> & {
   // The style's own layer to draw under, such as its names (lastLabelsStart). On top of the style by default. Read
@@ -28,12 +29,23 @@ export type MapSource = SourceBase &
         // Data that changes with the app's state: drawn again whenever a new object is passed.
         data: GeoJSON.FeatureCollection
         animatedData?: never
+        styleSource?: never
       }
     | {
         // Data set from the UI thread, such as a shape following a finger, drawn again every frame it changes without
         // a render: on iOS and Android it goes straight from the UI thread to MapLibre Native.
         animatedData: SharedValue<GeoJSON.FeatureCollection>
         data?: never
+        styleSource?: never
+      }
+    | {
+        // Layers drawn from one of the style's own sources (its vector tiles, by the style's name for it), not from data
+        // of the app's: a part taken out of the style and drawn back as the app lists it (styleLayersOf), so it comes
+        // and goes without the style being loaded again. Drawn over the style and under the app's other layers, and only
+        // while the style has that source (a blank style offline has none).
+        styleSource: string
+        data?: never
+        animatedData?: never
       }
   )
 
@@ -76,4 +88,8 @@ export const featureColor = (fallback: string): FeatureColor => ['coalesce', ['g
 
 export function isAnimatedSource(source: MapSource): source is SourceBase & { animatedData: SharedValue<GeoJSON.FeatureCollection> } {
   return source.animatedData !== undefined
+}
+
+export function isStyleSource(source: MapSource): source is SourceBase & { styleSource: string } {
+  return source.styleSource !== undefined
 }

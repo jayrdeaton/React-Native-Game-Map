@@ -1,6 +1,6 @@
 import type { StyleSpecification } from '@maplibre/maplibre-react-native'
 
-import { canDrawNames, fallbackStyle, lastLabelsStart, withoutBoundaries, withoutLabels, withoutRivers, withoutRoads } from '../useMapStyle'
+import { canDrawNames, fallbackStyle, lastLabelsStart, styleLayersOf, withoutBoundaries, withoutLabels, withoutRivers, withoutRoads } from '../useMapStyle'
 
 function style(layers: [id: string, type: string, sourceLayer?: string][]): StyleSpecification {
   return { version: 8, sources: {}, layers: layers.map(([id, type, sourceLayer]) => ({ id, type, source: 'tiles', ...(sourceLayer ? { 'source-layer': sourceLayer } : {}) })) } as unknown as StyleSpecification
@@ -93,5 +93,53 @@ describe('fallbackStyle', () => {
     expect(blank.layers).toEqual([{ id: 'background', type: 'background', paint: { 'background-color': '#123456' } }])
     expect(canDrawNames(blank)).toBe(false)
     expect(canDrawNames({ ...blank, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf' })).toBe(true)
+  })
+})
+
+describe('styleLayersOf', () => {
+  const positron = style([
+    ['background', 'background'],
+    ['water', 'fill', 'water'],
+    ['waterway_river', 'line', 'waterway'],
+    ['waterway_name', 'symbol', 'waterway'],
+    ['boundary_2', 'line', 'boundary'],
+    ['boundary_3', 'line', 'boundary'],
+    ['highway_major', 'line', 'transportation']
+  ])
+
+  it("gives the borders as one style source's layers, in the style's order, without their source", () => {
+    const [source, ...rest] = styleLayersOf(positron, 'boundaries')
+    expect(rest).toEqual([])
+    expect(source.id).toBe('boundaries:tiles')
+    expect(source.styleSource).toBe('tiles')
+    expect(source.layers.map((layer) => layer.id)).toEqual(['boundary_2', 'boundary_3'])
+    expect(source.layers[0]).not.toHaveProperty('source')
+    expect(source.layers[0]['source-layer']).toBe('boundary')
+  })
+
+  it('gives the rivers: the wide rivers as a copy of the water of the river class alone, then the river lines and names', () => {
+    const [source] = styleLayersOf(positron, 'rivers')
+    expect(source.layers.map((layer) => layer.id)).toEqual(['water-river', 'waterway_river', 'waterway_name'])
+    expect(source.layers[0].filter).toEqual(['==', ['get', 'class'], 'river'])
+  })
+
+  it('are exactly what withoutBoundaries and withoutRivers take out', () => {
+    const outOf = (trimmed: StyleSpecification) => positron.layers.filter((layer) => !trimmed.layers.some((kept) => kept.id === layer.id)).map((layer) => layer.id)
+    expect(styleLayersOf(positron, 'boundaries')[0].layers.map((layer) => layer.id)).toEqual(outOf(withoutBoundaries(positron)))
+    expect(
+      styleLayersOf(positron, 'rivers')[0]
+        .layers.map((layer) => layer.id)
+        .filter((id) => id !== 'water-river')
+    ).toEqual(outOf(withoutRivers(positron)))
+  })
+
+  it('keeps a water filter of its own with the river class', () => {
+    const filtered = { ...positron, layers: positron.layers.map((layer) => (layer.id === 'water' ? { ...layer, filter: ['!=', ['get', 'brunnel'], 'tunnel'] } : layer)) } as StyleSpecification
+    expect(styleLayersOf(filtered, 'rivers')[0].layers[0].filter).toEqual(['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['==', ['get', 'class'], 'river']])
+  })
+
+  it('gives nothing for a style without them', () => {
+    expect(styleLayersOf(fallbackStyle('#fff'), 'boundaries')).toEqual([])
+    expect(styleLayersOf(fallbackStyle('#fff'), 'rivers')).toEqual([])
   })
 })

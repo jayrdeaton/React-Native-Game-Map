@@ -1,4 +1,4 @@
-import type { MapLayer, MapSource } from './mapSources'
+import { isStyleSource, type MapLayer, type MapSource } from './mapSources'
 
 // The part of maplibre-gl's Map that syncSources uses, so it can be tested without a browser.
 export type SyncTarget = {
@@ -29,6 +29,17 @@ export function newSynced(): Synced {
 
 const MAX_ZOOM = 24
 
+function syncLayer(map: SyncTarget, layer: MapLayer, sourceId: string, synced: Synced) {
+  const previous = synced.layers.get(layer.id)
+  if (!map.getLayer(layer.id)) {
+    const { beforeId, ...spec } = layer
+    map.addLayer({ ...spec, source: sourceId }, beforeId && map.getLayer(beforeId) ? beforeId : undefined)
+  } else if (previous && previous !== layer) {
+    updateLayer(map, layer, previous)
+  }
+  synced.layers.set(layer.id, layer)
+}
+
 function updateLayer(map: SyncTarget, layer: MapLayer, previous: MapLayer) {
   const paint: Record<string, unknown> = { ...previous.paint, ...layer.paint }
   for (const name of Object.keys(paint)) map.setPaintProperty(layer.id, name, (layer.paint as Record<string, unknown> | undefined)?.[name])
@@ -41,7 +52,8 @@ function updateLayer(map: SyncTarget, layer: MapLayer, previous: MapLayer) {
 // Brings the map's style up to `sources`: adds what's missing (on top of the style, or under a layer's beforeId),
 // sends a source's data again only when it's a new object, updates a layer given anew, takes away what's no longer
 // listed, and keeps the layers in the order listed. An animated source starts from `animated`'s latest data and is
-// kept up to date by MapSurface itself.
+// kept up to date by MapSurface itself. A style source's layers are drawn from the style's own source of that name,
+// and left out while the style has none.
 export function syncSources(map: SyncTarget, sources: readonly MapSource[], synced: Synced, animated: ReadonlyMap<string, GeoJSON.FeatureCollection>) {
   const listedSources = new Set(sources.map((source) => source.id))
   const listedLayers = new Set(sources.flatMap((source) => source.layers.map((layer) => layer.id)))
@@ -58,6 +70,11 @@ export function syncSources(map: SyncTarget, sources: readonly MapSource[], sync
   }
 
   for (const source of sources) {
+    if (isStyleSource(source)) {
+      if (!map.getSource(source.styleSource)) continue
+      for (const layer of source.layers) syncLayer(map, layer, source.styleSource, synced)
+      continue
+    }
     const data = source.data
     const existing = map.getSource(source.id)
     if (!existing) {
@@ -68,21 +85,12 @@ export function syncSources(map: SyncTarget, sources: readonly MapSource[], sync
     }
     synced.data.set(source.id, data)
 
-    for (const layer of source.layers) {
-      const previous = synced.layers.get(layer.id)
-      if (!map.getLayer(layer.id)) {
-        const { beforeId, ...spec } = layer
-        map.addLayer({ ...spec, source: source.id }, beforeId && map.getLayer(beforeId) ? beforeId : undefined)
-      } else if (previous && previous !== layer) {
-        updateLayer(map, layer, previous)
-      }
-      synced.layers.set(layer.id, layer)
-    }
+    for (const layer of source.layers) syncLayer(map, layer, source.id, synced)
   }
 
   // A new layer goes on top, which is right when it's listed after every layer already there. Otherwise (one listed in
   // between, or the sources reordered) every layer is put back in the order listed.
-  const order = sources.flatMap((source) => source.layers)
+  const order = sources.flatMap((source) => source.layers).filter((layer) => synced.layers.has(layer.id))
   const ids = order.map((layer) => layer.id)
   const kept = synced.order.filter((id) => listedLayers.has(id))
   if (!kept.every((id, index) => ids[index] === id)) {

@@ -1,6 +1,8 @@
 import type { FilterSpecification, StyleSpecification } from '@maplibre/maplibre-react-native'
 import { useEffect, useMemo, useState } from 'react'
 
+import type { MapLayer, MapSource } from './mapSources'
+
 // The map underneath is OpenFreeMap's (openfreemap.org): free, with no account or key, drawn from OpenStreetMap.
 // Positron is its light, quiet style and Dark its dark one. OpenStreetMap's license asks for its credit wherever the
 // map is shown ("© OpenStreetMap"), which is the app's to show: MapSurface turns MapLibre's own attribution off.
@@ -84,6 +86,37 @@ export function withoutRivers(style: StyleSpecification): StyleSpecification {
       return { ...layer, filter: layer.filter ? (['all', layer.filter, notRiver] as FilterSpecification) : notRiver }
     })
   return { ...style, layers }
+}
+
+// A part of the style the app can take out of it (withoutBoundaries, withoutRivers) and draw back with MapSurface's
+// `sources`, so the map shows it or hides it as the app likes without loading its style again (AtlasTastic's one map,
+// whose setup screen shows the borders and whose Medium and Hard boards hide them and the rivers).
+export type StylePart = 'boundaries' | 'rivers'
+
+const RIVER: FilterSpecification = ['==', ['get', 'class'], 'river']
+const DRAWN_TYPES = new Set(['fill', 'line', 'circle', 'symbol'])
+
+// The layers that draw a part of `style`, as style sources for MapSurface's `sources`, one for each of the style's
+// sources they're drawn from, in the style's order: its borders (the `boundary` source layer), or its rivers (the
+// `waterway` source layer, and the wide rivers' water as a copy of each `water` fill layer of the `river` class alone,
+// named `<layer>-river`). Each keeps its own id, so list it with the style trimmed of the same part, never the whole
+// style. None on a style without them (the blank one offline).
+export function styleLayersOf(style: StyleSpecification, part: StylePart): MapSource[] {
+  const groups = new Map<string, MapLayer[]>()
+  for (const layer of style.layers) {
+    if (!DRAWN_TYPES.has(layer.type) || !('source' in layer)) continue
+    const sourceLayer = sourceLayerOf(layer)
+    let drawn: StyleSpecification['layers'][number] | null = null
+    if (part === 'boundaries' && sourceLayer === 'boundary') drawn = layer
+    if (part === 'rivers' && sourceLayer === 'waterway') drawn = layer
+    if (part === 'rivers' && sourceLayer === 'water' && layer.type === 'fill') drawn = { ...layer, id: `${layer.id}-river`, filter: layer.filter ? (['all', layer.filter, RIVER] as FilterSpecification) : RIVER }
+    if (!drawn || !('source' in drawn)) continue
+    const { source, ...rest } = drawn
+    const group = groups.get(source) ?? []
+    group.push(rest as MapLayer)
+    groups.set(source, group)
+  }
+  return [...groups].map(([source, layers]) => ({ id: `${part}:${source}`, styleSource: source, layers }))
 }
 
 // OpenFreeMap's style for light or dark, fetched here rather than handed to the map as a URL so the app can trim it

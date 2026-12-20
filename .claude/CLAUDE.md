@@ -129,6 +129,16 @@ cool", then "Yes, prototype it". The README's "The globe" has the API. What's be
 - **For How Big?**: a Flat or Globe setting, flat by default, since its surprise is Mercator's swelling (Jay hasn't
   decided). Its own copy of the camera code would move here first (its move, above).
 
+## Borders and rivers without a new style (2026-12-19, unreleased)
+
+For AtlasTastic's one map behind the whole app (its `MapStage`), which shows a loadout's pick with the style's borders and rivers and a game's board without them, one map kept while screens hand it on. A new style reloads the map on both platforms (`setStyle(..., { diff: false })` on the web, a new `mapStyle` on MapLibre Native), so the parts come and go as layers instead:
+
+- **`styleSource` sources** (`mapSources.ts`, `isStyleSource`): `{ id, styleSource, layers }`, layers drawn from one of the style's own sources (its vector tiles) by the style's name for it, their `source-layer` kept (`MapLayer` now omits only `source`). On the web `syncSources` adds them with `source: styleSource`, only while `map.getSource(styleSource)` exists (the blank fallback has none), and takes them away like any other listed layer; the style's source stays. On iOS and Android `MapSurface.tsx` renders each as a `<Layer source=... afterId=...>` straight under the `Map`, chained from the style's last layer up, so they sit over the style and under the app's GeoJSON layers whenever either comes; one whose source the style hasn't got is left out.
+- **`styleLayersOf(style, part)`** (`useMapStyle.ts`, `StylePart` `'boundaries' | 'rivers'`): exactly the layers `withoutBoundaries` or `withoutRivers` takes out, as style sources grouped by the style's source, in the style's order. `withoutRivers` drops the `river` class from the water fill rather than a layer, so the rivers' part copies each `water` fill layer with that class alone (`<id>-river`). List them only with a style trimmed of the same part: their ids are the style's own.
+- **The web follows a new shared value:** the camera's reaction and each animated source's took `[map]` as their dependencies, so a new `camera` or `animatedData` object was never followed. They're `[map, camera]` and `[map, animatedData]`: AtlasTastic's stage hands one map each screen's piece in hand in turn.
+
+Tests: `syncSources.test.ts` ("a style source's layers"), `mapStyle.test.ts` (`styleLayersOf`). README: the source kinds and `styleLayersOf`. **Not checked on a phone:** MapLibre Native's `Layer` with a style source and `afterId`, and what it does when the style changes under it (light to dark). Through yalc in AtlasTastic; not released.
+
 ## Commands
 
 `npm run verify` runs lint, tests (Jest with the fleet's 70% coverage floor), the typecheck and the build. Try a change

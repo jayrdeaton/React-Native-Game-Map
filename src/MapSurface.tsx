@@ -5,7 +5,7 @@ import Animated, { type SharedValue, useAnimatedProps, useAnimatedReaction } fro
 import { scheduleOnRN } from 'react-native-worklets'
 
 import type { MapCamera } from './geo/mercator'
-import { isAnimatedSource, type MapLayer, type MapSource, type MapSurfaceProps, NO_FEATURES } from './mapSources'
+import { isAnimatedSource, isStyleSource, type MapLayer, type MapSource, type MapSurfaceProps, NO_FEATURES } from './mapSources'
 
 // MapLibre's GeoJSONSource hands Reanimated its native view (getAnimatableRef), so an animated source's data is set
 // straight from the UI thread on every frame it changes, without going through React (HowBig's MapSurface).
@@ -30,8 +30,25 @@ function AnimatedSource({ id, tolerance, layers, animatedData }: { id: string; t
   )
 }
 
+// The style sources' layers, drawn straight on the map from the style's own sources, each just above the one before
+// it, from the style's own last layer up: so in the order listed, over the style and under the app's GeoJSON layers,
+// whenever one comes. Those whose source the style hasn't got are left out.
+function styleLayerElements(sources: readonly MapSource[], mapStyle: MapSurfaceProps['mapStyle']) {
+  let after = mapStyle.layers[mapStyle.layers.length - 1]?.id
+  const elements = []
+  for (const source of sources) {
+    if (!isStyleSource(source) || !mapStyle.sources[source.styleSource]) continue
+    for (const layer of source.layers) {
+      elements.push(<Layer key={layer.id} {...({ ...layer, source: source.styleSource, afterId: after } as LayerProps)} />)
+      after = layer.id
+    }
+  }
+  return elements
+}
+
 function Source({ source }: { source: MapSource }) {
   if (isAnimatedSource(source)) return <AnimatedSource id={source.id} tolerance={source.tolerance} layers={source.layers} animatedData={source.animatedData} />
+  if (isStyleSource(source)) return null
   return (
     <GeoJSONSource id={source.id} data={source.data} tolerance={source.tolerance}>
       {layerElements(source.layers)}
@@ -68,9 +85,12 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, onReady }: 
   return (
     <Map style={StyleSheet.absoluteFill} mapStyle={mapStyle} onDidFinishRenderingMapFully={onFullyRendered} attribution={false} logo={false} compass={false} scaleBar={false} dragPan={false} touchZoom={false} doubleTapZoom={false} doubleTapHoldZoom={false} touchRotate={false} touchPitch={false}>
       <Camera ref={cameraRef} initialViewState={{ center: start.center, zoom: start.zoom }} />
-      {sources.map((source) => (
-        <Source key={source.id} source={source} />
-      ))}
+      {styleLayerElements(sources, mapStyle)}
+      {sources
+        .filter((source) => !isStyleSource(source))
+        .map((source) => (
+          <Source key={source.id} source={source} />
+        ))}
     </Map>
   )
 }
