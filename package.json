@@ -1,6 +1,6 @@
 {
   "name": "@tastic/map",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "True-size maps on MapLibre for React Native and the web: a map the app moves itself, GeoJSON sources and layers drawn from props or straight from the UI thread, OpenFreeMap styles with trims and an offline fallback, the scroll wheel on the web, and the geo math under it (Web Mercator, shapes turned across the sphere at their true size, camera fitting, pan and pinch, outlines on the screen) on a ./geo entry of its own",
   "keywords": [
     "react-native",
