@@ -52,6 +52,15 @@ export function mapLibreZoom(camera: MapCamera): number {
   return camera.zoom + Math.log2(Math.cos(lat * RADIANS))
 }
 
+// MapLibre's padding for a camera's offset (MapCamera): padding moves the picture's middle by half its difference
+// either way, so twice the offset on one side. Both surfaces hand it over with every camera.
+export function mapLibrePadding(camera: MapCamera): { top: number; bottom: number; left: number; right: number } {
+  'worklet'
+  const x = camera.offset?.x ?? 0
+  const y = camera.offset?.y ?? 0
+  return { top: Math.max(0, 2 * y), bottom: Math.max(0, -2 * y), left: Math.max(0, 2 * x), right: Math.max(0, -2 * x) }
+}
+
 // How far from the middle of the map the globe's rim is, in points: a tangent from the camera, the farthest it sees.
 export function globeRimRadius(zoom: number, height: number): number {
   'worklet'

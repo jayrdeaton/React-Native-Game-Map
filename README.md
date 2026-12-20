@@ -159,8 +159,18 @@ was down. The page doesn't scroll under it. On iOS and Android it does nothing (
 
 0.3.0+. A camera whose `projection` is `'globe'` draws maplibre-gl's globe on the web (its
 `vertical-perspective` projection at every zoom), where a place keeps its size wherever it goes, rather than swelling
-toward the poles as on Web Mercator. **MapLibre Native has no globe yet**: on iOS and Android a globe camera would be
-drawn flat while the math put things on a sphere, so give the phones flat cameras:
+toward the poles as on Web Mercator. **On iOS and Android a globe needs MapLibre Native's globe build**, a pre-release
+as of December 2026 (`2026.11.2-globe`, from maplibre/maplibre-native#4533), picked through
+`@maplibre/maplibre-react-native`'s config plugin and a native build:
+
+```json
+["@maplibre/maplibre-react-native", { "android": { "nativeVersion": "2026.11.2-globe" }, "ios": { "nativeVersion": "2026.11.2-globe" } }]
+```
+
+With it, a globe camera sets the style's `projection` to `vertical-perspective`, as on the web, and the camera moves on
+the UI thread (the native `Camera`'s `stop`, from Reanimated's animated props). That needs the native `Camera` to hand
+Reanimated its view (`getAnimatableRef`), which maplibre-react-native 11.5.2 doesn't yet. On a released MapLibre Native,
+a globe camera is drawn flat while the math puts things on a sphere, so give the phones flat cameras there:
 
 ```tsx
 const projection: MapProjection = Platform.OS === 'web' ? 'globe' : 'mercator'
@@ -173,8 +183,8 @@ const startCamera = fitCamera(bounds, width, height, 0.9, padding, projection)
 - **A globe camera's `zoom` is the globe's size**, MapLibre's zoom over the equator: MapLibre's own grows toward the
   poles, so the map is handed `mapLibreZoom(camera)` and a pan keeps the globe the same size.
 - **`offset`** is where on the screen a globe camera's middle sits, in points from the screen's middle (MapLibre's
-  padding). The globe is always drawn round it, so `fitCamera` with padding sets one, putting the globe in the part of
-  the map inside the padding (above a panel, say). A flat camera has none.
+  padding, which `mapLibrePadding(camera)` gives). The globe is always drawn round it, so `fitCamera` with padding sets
+  one, putting the globe in the part of the map inside the padding (above a panel, say). A flat camera has none.
 - **Sizes on the screen:** `pointsPerDegree(camera, lat)` is how many points a degree of the globe takes at a latitude,
   1 / cos(latitude) more toward the poles on the flat map and the same everywhere on the globe.
 - **Round the back:** `projectToScreen` puts a place on the far side on the rim, in its direction from the middle, so an
@@ -190,7 +200,7 @@ Everything here is also on `@tastic/map/geo`. The functions marked `'worklet'` i
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Types         | `LonLat` (`[lon, lat]`), `GeoPolygon` (a GeoJSON Polygon or MultiPolygon), `MapCamera` (`{ center, zoom, projection?, offset? }`), `MapProjection` (`'mercator'` or `'globe'`), `ScreenOffset` (`{ x, y }`), `MapFrame` (a camera and the map's size), `MapPadding`, `MercatorBounds`, `Vec3`, `PreparedShape`                                                                                                                                                                                    |
 | Web Mercator  | `TILE_SIZE` (512), `MAX_MERCATOR_LAT`, `MIN_ZOOM`, `MAX_ZOOM`, `mercatorX`, `mercatorY`, `lonFromMercatorX`, `latFromMercatorY`                                                                                                                                                                                                                                                                                                                                                                   |
-| The globe     | `mapLibreZoom` (the zoom to hand MapLibre for a camera), `onNearSide`, `globeRadius`, `globeRimRadius` and `zoomForRim` (the globe's size on the screen), `globeCameraDistance`, `GLOBE_FOV`                                                                                                                                                                                                                                                                                                      |
+| The globe     | `mapLibreZoom` (the zoom to hand MapLibre for a camera), `mapLibrePadding` (the padding that puts its middle at its `offset`), `onNearSide`, `globeRadius`, `globeRimRadius` and `zoomForRim` (the globe's size on the screen), `globeCameraDistance`, `GLOBE_FOV`                                                                                                                                                                                                                                                                                                      |
 | Either        | `projectToScreen`, `unprojectFromScreen`, `pointsPerDegree` (points a degree of the globe takes at a latitude), `boundsInView` (a box all inside the map, or the part inside some padding)                                                                                                                                                                                                                                                                                                        |
 | The camera    | `mercatorBounds`, `boundsCenter`, `fitCamera` (shapes filling a share of the map, with padding, flat or on the globe), `worldCamera`, `minZoomFor` and `clampCenterY` (where MapLibre itself stops; on the globe a third of the map's height across), `lerpCamera`, `flightMs`, `FLIGHT_MIN_MS`, `FLIGHT_MAX_MS`, `NO_PADDING`                                                                                                                                                                    |
 | Gestures      | `panCamera` (a drag; on the globe it turns, as MapLibre's globe pans), `pinchBase` and `pinchCamera` (a pinch about the fingers, re-based when the finger count changes), `zoomAround` (a zoom about a point, given the camera it zooms from)                                                                                                                                                                                                                                                     |

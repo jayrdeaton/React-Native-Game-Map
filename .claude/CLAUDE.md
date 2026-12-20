@@ -97,9 +97,21 @@ Jay, in AtlasTastic: "Could the map be on an actual globe instead of a flat atla
 further north you are the bigger everything looks? For this and How Big, a virtual globe would actually be pretty
 cool", then "Yes, prototype it". The README's "The globe" has the API. What's behind it:
 
-- **Web only.** maplibre-gl 6.22 has the globe (`setProjection`). MapLibre Native 6.31.0, under maplibre-react-native
-  11.5.2, has none: its headers and binary have no globe, and its globe pull request, opened in August 2026 and about
-  30,000 lines, has no release date. `MapSurface.tsx` (native) ignores `projection`; apps give the phones flat cameras.
+- **The web, and the phones on MapLibre Native's globe pre-release** (2026-12-20, unreleased here). maplibre-gl 6.22 has
+  the globe (`setProjection`). Released MapLibre Native (6.31.0, under maplibre-react-native 11.5.2) has none, and its
+  globe pull request (maplibre/maplibre-native#4533) has no release date, but it ships pre-releases for iOS and Android
+  together, `2026.11.2-globe`, which maplibre-react-native 11.5.2 builds against with no native changes when the app's
+  config plugin picks it (`nativeVersion`: the README's "The globe"). With it, a globe start camera sets the style's
+  `projection` to `vertical-perspective` on native (`MapSurface.tsx`), and `minZoom` -4. On released MapLibre Native
+  the style's projection does nothing, so apps there give the phones flat cameras. AtlasTastic runs on the
+  pre-release (its CLAUDE.md, "MapLibre Native's globe on the phones").
+- **The native camera moves on the UI thread** (2026-12-20): Reanimated's animated props set the `Camera`'s `stop`
+  (`StopCamera` spreads it into `Camera`, `AnimatedCamera` wraps that), where it was jumped from the JavaScript thread,
+  which a screen being built held for over a second. Reanimated needs the native view through `getAnimatableRef`,
+  which maplibre-react-native 11.5.2's `Camera` doesn't give, so an app patches it in (AtlasTastic's
+  `patches/@maplibre+maplibre-react-native+11.5.2.patch`, the same Proxy its `GeoJSONSource` uses). Without the patch
+  Reanimated can't find the view. `mapLibrePadding` (exported) is the padding both surfaces hand MapLibre for a globe
+  camera's offset.
 - **`vertical-perspective` throughout**, not maplibre-gl's `globe`, which is that from zoom 0 to 11 and turns into Web
   Mercator from 11 to 12: the math (`src/geo/globe.ts`) follows one projection at every zoom. How it looks zoomed far
   in (up to `MAX_ZOOM` 16) wasn't checked.
@@ -151,7 +163,7 @@ tarball or `npm link`.
 On npm since 2026-12-09, on GitHub at `jayrdeaton/React-Native-Game-Map` (public, homepage the npm page). Jay
 published 0.1.0 by hand, added the repo (workflow `publish.yml`) as its trusted publisher, and released 0.1.1 through it
 (a version bump only, published with provenance). Now `npm run release:minor` (or patch) pushes a tag and `publish.yml`
-publishes it. 0.2.0 (`onReady`) and 0.3.0 (the globe, 2026-12-18) went out that way. AtlasTastic is on `^0.3.0`.
+publishes it. 0.2.0 (`onReady`), 0.3.0 (the globe, 2026-12-18), 0.4.0 (the style's own sources, 2026-12-19) and 0.5.0 (the globe on MapLibre Native's pre-release and the camera on the UI thread, 2026-12-20) went out that way. AtlasTastic is on `^0.5.0`.
 
 ## Working rules
 
