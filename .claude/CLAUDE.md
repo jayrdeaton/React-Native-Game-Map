@@ -6,8 +6,8 @@ This file provides guidance to Claude Code when working in this repository.
 
 True-size maps on MapLibre for React Native and the web: the map the app moves itself (`MapSurface`), the style hook
 and trims (`useMapStyle`), the web's wheel (`useWheel`), and the geo math under them (`src/geo`). The README is the API.
-Users: AtlasTastic (`~/Developer/AtlasTastic`) since 2026-12-09; How Big? (`~/Developer/HowBig`) moves onto it as a step
-of its own (below). The plan behind it is `/Users/jay/Downloads/Plans/AtlasTastic-Plan.md`, "What it's built on".
+Users: AtlasTastic (`~/Developer/AtlasTastic`) since 2026-12-09, and How Big? (`~/Developer/HowBig`) since 2026-12-20
+(below). The plan behind it is `/Users/jay/Downloads/Plans/AtlasTastic-Plan.md`, "What it's built on".
 
 **Read How Big?'s `.claude/CLAUDE.md`, "Real map", before changing the map.** It records every MapLibre lesson this code
 carries: the gestures on a clear view over the map (MapLibre Native's own long press can't be turned off), MapLibre's
@@ -56,40 +56,32 @@ it in the same pass. What changed on the way:
 - **The CSS import** in `MapSurface.web.tsx` is declared in `src/types/css.d.ts` for this package's own typecheck; apps
   declare `*.css` themselves (AtlasTastic's `src/types/css.d.ts`, How Big?'s through Expo's types).
 
-## How Big?'s move (a step of its own, not started)
+## How Big?'s move (2026-12-20, released in 0.6.0)
 
-Mostly import swaps and deleting How Big?'s copies (the plan's table). What it needs from here first:
+Done with the globe (Jay: "apply this to How Big? With the globe / flat map setting and everything", then "Full move,
+surface too"): How Big? uses this package's `MapSurface` and geo math, through yalc until 0.6.0
+(How Big?'s `.claude/CLAUDE.md`, "The globe"). What came here for it, all in the README:
 
-- **Flights:** How Big?'s `MapSurface` flies with MapLibre's own `flyTo` and drops stale jumps by flight id
-  (`flightEpoch`); this one only jumps. Add a flight to the camera API, with How Big?'s `useMapFlight`.
-- **The map capture** for its share image (`createStaticMapImage` on native, the canvas in a `render` event on the web).
-- **Its paint transitions** (the places fading in after a flight, `*-opacity-transition`) and `beforeId` under the
-  style's names, which `MapLayer` already takes (read only when a layer is added).
-- **A layer's `beforeId` must never change once it's on the map** (How Big?, 2026-12-10). MapLibre React Native 11.5
-  on Android crashes when it does: set to none, `MLRNLayer.setBelowLayerID` runs `addBelow(mBelowLayerID!!)` on null,
-  and set to another id while a new style loads, `MLRNMapView.waitForLayer` can read `style!!` before it's there.
-  Google Play rejected How Big? 1.0.0 for it (its Place names switch cleared the places' `beforeId`). How Big? now
-  puts a hidden layer of its own (`PLACES_SLOT`, `withPlacesSlot` in its `useMapStyle.ts`) in every style it hands the
-  map, under the names, last with names off and on the blank fallback, and its layers always go under that. Bring
-  that here with the move (the trims, `fallbackStyle` and the docs saying a `beforeId` must stay put).
-- **Borders you can see** (How Big?, 2026-12-11): Positron draws state and province lines (`boundary_3`) only from
-  zoom 8, so a state-sized view in light mode had none, and Dark draws its borders barely off its land (1.4:1 and
-  1.3:1 against Positron's 1.87 and 1.89). How Big?'s `withClearBorders` drops `boundary_3`'s `minzoom` (the tiles
-  below zoom 8 carry admin level 4 alone) and grays Dark's `boundary_state` to 34% and `boundary_country_*` to 38%,
-  which match Positron's contrast. A trim to bring here with the move, alongside `withoutBoundaries`.
-- **A shape that moves every frame is drawn by the app, not MapLibre** (How Big?, 2026-12-11). How Big? set its moved
-  place as GeoJSON from the UI thread while the camera reached MapLibre through the JS thread's `jumpTo`; MapLibre
-  takes new GeoJSON in the background (Android parses it on a thread of its own, then tiles it on its workers), so
-  during a pan the shape lagged the camera by a few frames and flickered, worst on Android. MapLibre's synchronous
-  GeoJSON update (Android 13.6's `GeoJsonOptions.withSynchronousUpdate`, iOS's
-  `MLNShapeSourceOptionSynchronousUpdate`) would do it, but maplibre-react-native 11.5.2 doesn't expose it. How Big?
-  now draws it as an SVG path over the map (`MovedPlaceShape`, `movedShapePath` in its `mapFeatures.ts`,
-  `react-native-svg`), projected on the UI thread from the same camera value, and its share image draws the path too.
-  AtlasTastic's pieces under a drag would flicker the same way. Bring `MovedPlaceShape` here with `MovedPlaceName`
-  (they share `usePlaceFade`), with `react-native-svg` as a peer.
-- `MovedPlaceName`, `mainLandmass.ts`, `simplifyShape.ts`, `computeArea.ts` and `outlineSnap.ts` (the plan's table).
-- Check `npx expo-updates fingerprint:generate` before sending it as an update: How Big?'s `postinstall` changes to
-  `copy-maplibre-worker`, and `package.json`'s scripts feed its fingerprint.
+- **Flights** (`flight`, `flying`, `onLanded`; `useMapFlight.ts`, not exported): MapLibre's own `flyTo` for long moves,
+  landing on a timer (`flightMs`; MapLibre Native's camera command resolves at once), retargeted mid-air keeping its
+  landing time. On native it goes through the same animated `stop` as the jumps (easing `'fly'`); on the web a jump
+  queued before a flight began is dropped (the epoch How Big? kept as `flightEpoch`, now inside `MapSurface.web.tsx`).
+  Started through `whenIdle`, as AtlasTastic's were.
+- **The map capture** (`captureRef`, `MapCapture`): `createStaticMapImage` on native, the canvas read in a `render`
+  event on the web.
+- **`withLayerSlot` and `withClearBorders`**, How Big?'s `withPlacesSlot` and borders trim. A layer's `beforeId` must
+  never change once it's on the map (How Big?, 2026-12-10): MapLibre React Native 11.5 on Android crashes when it does
+  (set to none, `MLRNLayer.setBelowLayerID` runs `addBelow(mBelowLayerID!!)` on null; set to another id while a new
+  style loads, `MLRNMapView.waitForLayer` can read `style!!` before it's there). Google Play rejected How Big? 1.0.0
+  for it.
+- **The glide and the halo** (`useMapGlide`, `GlobeHalo`, `haloBox`), from AtlasTastic, so both apps share them.
+  AtlasTastic's own copies went on 2026-12-21, when it moved onto these.
+- **Stayed in How Big?:** `MovedPlaceShape` and `MovedPlaceName` (a shape that moves every frame drawn by the app as an
+  SVG path, since MapLibre takes new GeoJSON in the background and lagged the camera: How Big?, 2026-12-11), and
+  `mainLandmass.ts`, `simplifyShape.ts`, `computeArea.ts` and `outlineSnap.ts`. They follow the camera's projection
+  through this package's `projectToScreen`. Bring them here when another app needs them.
+- How Big?'s `postinstall` is now `patch-package && copy-maplibre-worker`, which changed its fingerprint; it needed a
+  new build for the globe anyway.
 
 ## The globe (2026-12-18, 0.3.0)
 
@@ -97,12 +89,13 @@ Jay, in AtlasTastic: "Could the map be on an actual globe instead of a flat atla
 further north you are the bigger everything looks? For this and How Big, a virtual globe would actually be pretty
 cool", then "Yes, prototype it". The README's "The globe" has the API. What's behind it:
 
-- **The web, and the phones on MapLibre Native's globe pre-release** (2026-12-20, unreleased here). maplibre-gl 6.22 has
+- **The web, and the phones on MapLibre Native's globe pre-release** (2026-12-20, released in 0.5.0). maplibre-gl 6.22 has
   the globe (`setProjection`). Released MapLibre Native (6.31.0, under maplibre-react-native 11.5.2) has none, and its
   globe pull request (maplibre/maplibre-native#4533) has no release date, but it ships pre-releases for iOS and Android
   together, `2026.11.2-globe`, which maplibre-react-native 11.5.2 builds against with no native changes when the app's
   config plugin picks it (`nativeVersion`: the README's "The globe"). With it, a globe start camera sets the style's
-  `projection` to `vertical-perspective` on native (`MapSurface.tsx`), and `minZoom` -4. On released MapLibre Native
+  `projection` to `vertical-perspective` on native (`MapSurface.tsx`), and `minZoom` -4 on iOS (Android's map goes
+  below zoom 0 on its own and logs an error for a minimum under 0, 2026-12-21). On released MapLibre Native
   the style's projection does nothing, so apps there give the phones flat cameras. AtlasTastic runs on the
   pre-release (its CLAUDE.md, "MapLibre Native's globe on the phones").
 - **The native camera moves on the UI thread** (2026-12-20): Reanimated's animated props set the `Camera`'s `stop`
@@ -141,7 +134,7 @@ cool", then "Yes, prototype it". The README's "The globe" has the API. What's be
 - **For How Big?**: a Flat or Globe setting, flat by default, since its surprise is Mercator's swelling (Jay hasn't
   decided). Its own copy of the camera code would move here first (its move, above).
 
-## Borders and rivers without a new style (2026-12-19, unreleased)
+## Borders and rivers without a new style (2026-12-19, released in 0.4.0)
 
 For AtlasTastic's one map behind the whole app (its `MapStage`), which shows a loadout's pick with the style's borders and rivers and a game's board without them, one map kept while screens hand it on. A new style reloads the map on both platforms (`setStyle(..., { diff: false })` on the web, a new `mapStyle` on MapLibre Native), so the parts come and go as layers instead:
 
@@ -149,7 +142,16 @@ For AtlasTastic's one map behind the whole app (its `MapStage`), which shows a l
 - **`styleLayersOf(style, part)`** (`useMapStyle.ts`, `StylePart` `'boundaries' | 'rivers'`): exactly the layers `withoutBoundaries` or `withoutRivers` takes out, as style sources grouped by the style's source, in the style's order. `withoutRivers` drops the `river` class from the water fill rather than a layer, so the rivers' part copies each `water` fill layer with that class alone (`<id>-river`). List them only with a style trimmed of the same part: their ids are the style's own.
 - **The web follows a new shared value:** the camera's reaction and each animated source's took `[map]` as their dependencies, so a new `camera` or `animatedData` object was never followed. They're `[map, camera]` and `[map, animatedData]`: AtlasTastic's stage hands one map each screen's piece in hand in turn.
 
-Tests: `syncSources.test.ts` ("a style source's layers"), `mapStyle.test.ts` (`styleLayersOf`). README: the source kinds and `styleLayersOf`. **Not checked on a phone:** MapLibre Native's `Layer` with a style source and `afterId`, and what it does when the style changes under it (light to dark). Through yalc in AtlasTastic; not released.
+Tests: `syncSources.test.ts` ("a style source's layers"), `mapStyle.test.ts` (`styleLayersOf`). README: the source kinds and `styleLayersOf`. **Not checked on a phone:** MapLibre Native's `Layer` with a style source and `afterId`, and what it does when the style changes under it (light to dark).
+
+## Space and stars (2026-12-21, released in 0.6.0)
+
+AtlasTastic's black space (its CLAUDE.md, "Space and one globe"): `MapSpace` gained `haloStrength` (the halo's
+opacity scaled, capped at 1: AtlasTastic's blue atmosphere is 3.6) and `stars` (`SpaceStars.tsx`, from
+`geo/stars.ts`'s `starLayers`, seeded so the field never changes). Both are drawn by `MapSurface` from `space`, never
+exported as components. Where the globe rests comes from `useRestingBox` in `GlobeHalo.tsx`, shared by the two. On
+Android they're drawn over the map with the globe cut out (an SVG mask), since nothing shows through MapLibre
+Native's surface there, and the stars fade out while the globe moves. Tests: `stars.test.ts`.
 
 ## Commands
 
@@ -163,7 +165,9 @@ tarball or `npm link`.
 On npm since 2026-12-09, on GitHub at `jayrdeaton/React-Native-Game-Map` (public, homepage the npm page). Jay
 published 0.1.0 by hand, added the repo (workflow `publish.yml`) as its trusted publisher, and released 0.1.1 through it
 (a version bump only, published with provenance). Now `npm run release:minor` (or patch) pushes a tag and `publish.yml`
-publishes it. 0.2.0 (`onReady`), 0.3.0 (the globe, 2026-12-18), 0.4.0 (the style's own sources, 2026-12-19) and 0.5.0 (the globe on MapLibre Native's pre-release and the camera on the UI thread, 2026-12-20) went out that way. AtlasTastic is on `^0.5.0`.
+publishes it. 0.2.0 (`onReady`), 0.3.0 (the globe, 2026-12-18), 0.4.0 (the style's own sources, 2026-12-19) and 0.5.0 (the globe on MapLibre Native's pre-release and the camera on the UI thread, 2026-12-20) went out that way. 0.6.0
+(2026-12-21, with How Big?'s move and the space and stars, above) is AtlasTastic's map in color too: `MapLayer` takes `raster` layers from a `styleSource`, and
+`onReady` fires for each new style, where it fired once in all.
 
 ## Working rules
 

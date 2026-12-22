@@ -88,13 +88,23 @@ export function syncSources(map: SyncTarget, sources: readonly MapSource[], sync
     for (const layer of source.layers) syncLayer(map, layer, source.id, synced)
   }
 
-  // A new layer goes on top, which is right when it's listed after every layer already there. Otherwise (one listed in
-  // between, or the sources reordered) every layer is put back in the order listed.
+  // A new layer goes on top, or right under its `beforeId`, which is where it belongs when it's listed after every layer
+  // already there that goes to the same place. Otherwise (one listed in between, or the sources reordered) every layer
+  // is put back in the order listed: first the ones on top, then the ones under another, which may be one of those.
   const order = sources.flatMap((source) => source.layers).filter((layer) => synced.layers.has(layer.id))
   const ids = order.map((layer) => layer.id)
+  const under = (id: string) => {
+    const beforeId = synced.layers.get(id)?.beforeId
+    return beforeId && map.getLayer(beforeId) ? beforeId : undefined
+  }
   const kept = synced.order.filter((id) => listedLayers.has(id))
-  if (!kept.every((id, index) => ids[index] === id)) {
-    for (const layer of order) map.moveLayer(layer.id, layer.beforeId && map.getLayer(layer.beforeId) ? layer.beforeId : undefined)
+  const inPlace = [...new Set(ids.map(under))].every((place) => {
+    const listed = ids.filter((id) => under(id) === place)
+    return kept.filter((id) => under(id) === place).every((id, index) => listed[index] === id)
+  })
+  if (!inPlace) {
+    for (const id of ids) if (!under(id)) map.moveLayer(id)
+    for (const id of ids) if (under(id)) map.moveLayer(id, under(id))
   }
   synced.order = ids
 }

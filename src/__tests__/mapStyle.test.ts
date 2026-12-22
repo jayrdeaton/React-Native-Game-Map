@@ -1,6 +1,6 @@
 import type { StyleSpecification } from '@maplibre/maplibre-react-native'
 
-import { canDrawNames, fallbackStyle, lastLabelsStart, styleLayersOf, withoutBoundaries, withoutLabels, withoutRivers, withoutRoads } from '../useMapStyle'
+import { canDrawNames, fallbackStyle, lastLabelsStart, styleLayersOf, withClearBorders, withLayerSlot, withoutBoundaries, withoutLabels, withoutRivers, withoutRoads } from '../useMapStyle'
 
 function style(layers: [id: string, type: string, sourceLayer?: string][]): StyleSpecification {
   return { version: 8, sources: {}, layers: layers.map(([id, type, sourceLayer]) => ({ id, type, source: 'tiles', ...(sourceLayer ? { 'source-layer': sourceLayer } : {}) })) } as unknown as StyleSpecification
@@ -141,5 +141,71 @@ describe('styleLayersOf', () => {
   it('gives nothing for a style without them', () => {
     expect(styleLayersOf(fallbackStyle('#fff'), 'boundaries')).toEqual([])
     expect(styleLayersOf(fallbackStyle('#fff'), 'rivers')).toEqual([])
+  })
+})
+
+describe('withLayerSlot', () => {
+  const SLOT = 'app-slot'
+  const dark = style([
+    ['background', 'background'],
+    ['water', 'fill'],
+    ['water_name', 'symbol'],
+    ['roads', 'line'],
+    ['place_city', 'symbol'],
+    ['place_country', 'symbol']
+  ])
+  const ids = (layers: StyleSpecification['layers']) => layers.map((layer) => layer.id)
+
+  // How Big?'s places go under it: their beforeId never changes, whatever the style.
+  it('goes just under the closing run of names', () => {
+    expect(ids(withLayerSlot(dark, SLOT).layers)).toEqual(['background', 'water', 'water_name', 'roads', SLOT, 'place_city', 'place_country'])
+  })
+
+  it('goes last with the names taken out, in a style without names, and on the blank style', () => {
+    expect(ids(withoutLabels(withLayerSlot(dark, SLOT)).layers)).toEqual(['background', 'water', 'roads', SLOT])
+    expect(ids(withLayerSlot(withoutLabels(dark), SLOT).layers)).toEqual(['background', 'water', 'roads', SLOT])
+    expect(ids(withLayerSlot(fallbackStyle('#fff'), SLOT).layers)).toEqual(['background', SLOT])
+  })
+
+  it('is out of sight', () => {
+    expect(withLayerSlot(dark, SLOT).layers.find((layer) => layer.id === SLOT)).toEqual({ id: SLOT, type: 'background', layout: { visibility: 'none' } })
+  })
+})
+
+describe('withClearBorders', () => {
+  // Positron's state and province lines start at zoom 8, closer than a state is usually framed.
+  it('shows state lines at every zoom and leaves the other layers alone', () => {
+    const positron = {
+      version: 8,
+      sources: {},
+      layers: [
+        { id: 'boundary_3', type: 'line', source: 'tiles', 'source-layer': 'boundary', minzoom: 8 },
+        { id: 'roads', type: 'line', source: 'tiles', minzoom: 5 }
+      ]
+    } as unknown as StyleSpecification
+    expect(withClearBorders(positron).layers).toEqual([
+      { id: 'boundary_3', type: 'line', source: 'tiles', 'source-layer': 'boundary' },
+      { id: 'roads', type: 'line', source: 'tiles', minzoom: 5 }
+    ])
+  })
+
+  // Dark's borders are only a shade off its land; the rest of their paint stays as it is.
+  it("lightens Dark's state and country lines and keeps the rest of their paint", () => {
+    const dark = {
+      version: 8,
+      sources: {},
+      layers: [
+        { id: 'boundary_state', type: 'line', source: 'tiles', paint: { 'line-color': 'hsl(0,0%,21%)', 'line-dasharray': [2, 2] } },
+        { id: 'boundary_country_z0-4', type: 'line', source: 'tiles', maxzoom: 5, paint: { 'line-color': 'hsl(0,0%,23%)' } },
+        { id: 'boundary_country_z5-', type: 'line', source: 'tiles', minzoom: 5, paint: { 'line-color': 'hsl(0,0%,23%)' } },
+        { id: 'water', type: 'fill', source: 'tiles', paint: { 'fill-color': 'rgb(27,27,29)' } }
+      ]
+    } as unknown as StyleSpecification
+    expect(withClearBorders(dark).layers).toEqual([
+      { id: 'boundary_state', type: 'line', source: 'tiles', paint: { 'line-color': 'hsl(0,0%,34%)', 'line-dasharray': [2, 2] } },
+      { id: 'boundary_country_z0-4', type: 'line', source: 'tiles', maxzoom: 5, paint: { 'line-color': 'hsl(0,0%,38%)' } },
+      { id: 'boundary_country_z5-', type: 'line', source: 'tiles', minzoom: 5, paint: { 'line-color': 'hsl(0,0%,38%)' } },
+      { id: 'water', type: 'fill', source: 'tiles', paint: { 'fill-color': 'rgb(27,27,29)' } }
+    ])
   })
 })

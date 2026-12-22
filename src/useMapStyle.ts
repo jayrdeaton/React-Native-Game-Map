@@ -1,4 +1,4 @@
-import type { FilterSpecification, StyleSpecification } from '@maplibre/maplibre-react-native'
+import type { FilterSpecification, LayerSpecification, StyleSpecification } from '@maplibre/maplibre-react-native'
 import { useEffect, useMemo, useState } from 'react'
 
 import type { MapLayer, MapSource } from './mapSources'
@@ -59,6 +59,55 @@ export function lastLabelsStart(style: StyleSpecification): string | undefined {
 // The style without its names: every symbol layer goes.
 export function withoutLabels(style: StyleSpecification): StyleSpecification {
   return { ...style, layers: style.layers.filter((layer) => layer.type !== 'symbol') }
+}
+
+// The style with a hidden layer of the app's own, `id`, at the start of its closing run of names (lastLabelsStart), or
+// last in a style without names (withoutLabels, the blank fallback): a slot that the app's layers always go under, by
+// giving it as their `beforeId`. So their `beforeId` never changes, whatever the style: in Positron and Dark the first
+// name layer has a different id, and with the names gone there's none. A layer's `beforeId` changed on a mounted layer
+// crashes MapLibre React Native 11.5 on Android: set to none, it dereferences the null id (`addBelow(mBelowLayerID!!)`
+// in MLRNLayer.kt), and set to another id while a new style loads, it can read a style that isn't there yet (`style!!`
+// in MLRNMapView.waitForLayer). Google Play rejected How Big? 1.0.0 for it: its Place names switch took the names away
+// from under its places (2026-12-10). Trim the style first, then add the slot: withoutLabels keeps it (it's a
+// background layer), now last.
+export function withLayerSlot(style: StyleSpecification, id: string): StyleSpecification {
+  const slot: LayerSpecification = { id, type: 'background', layout: { visibility: 'none' } }
+  const names = lastLabelsStart(style)
+  const at = names === undefined ? style.layers.length : style.layers.findIndex((layer) => layer.id === names)
+  return { ...style, layers: [...style.layers.slice(0, at), slot, ...style.layers.slice(at)] }
+}
+
+// Positron draws state and province lines (`boundary_3`, admin levels 3 to 6) only from zoom 8, closer in than a state
+// is usually framed (about zoom 5 or 6). OpenFreeMap's tiles carry them from zoom 2, and below zoom 8 they hold admin
+// level 4 alone (checked over Nebraska: no county lines), so lifting the floor brings in the states and provinces and
+// nothing else.
+const STATE_LINE_LAYERS = new Set(['boundary_3'])
+
+// Dark draws its borders at every zoom but only a shade off its land (rgb 12): states at 1.4:1, countries at 1.3:1,
+// where Positron's are 1.87:1 and 1.89:1 (measured on the map's own pixels, the Dakotas and the Canadian border at
+// zoom 4.5). These grays give Dark the same, 1.86:1 and 1.89:1; its country lines are blurred, so they need a lighter
+// gray to read as strongly.
+const DARK_BORDER_COLORS: Record<string, string> = {
+  boundary_state: 'hsl(0,0%,34%)',
+  'boundary_country_z0-4': 'hsl(0,0%,38%)',
+  'boundary_country_z5-': 'hsl(0,0%,38%)'
+}
+
+// The style with its state and province lines at every zoom, and Dark's borders as clear as Positron's (How Big?,
+// 2026-12-11: "why am I not seeing state lines?").
+export function withClearBorders(style: StyleSpecification): StyleSpecification {
+  return {
+    ...style,
+    layers: style.layers.map((layer) => {
+      if (STATE_LINE_LAYERS.has(layer.id)) {
+        const { minzoom: _minzoom, ...rest } = layer
+        return rest as LayerSpecification
+      }
+      const color = DARK_BORDER_COLORS[layer.id]
+      if (color && layer.type === 'line') return { ...layer, paint: { ...layer.paint, 'line-color': color } }
+      return layer
+    })
+  }
 }
 
 // The style without its borders: Positron draws countries (`boundary_2`), states down to admin level 6 (`boundary_3`)

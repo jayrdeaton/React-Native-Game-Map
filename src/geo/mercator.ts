@@ -71,20 +71,29 @@ export function mercatorFromScreen(frame: MapFrame, x: number, y: number): LonLa
 export type MercatorBounds = { minX: number; maxX: number; minY: number; maxY: number }
 
 export function mercatorBounds(shapes: number[][][][][]): MercatorBounds {
-  const bounds = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
+  // The box in degrees first, then its corners projected: x grows with longitude and y falls with latitude, so its edges
+  // are the same as with every point projected, without a logarithm and a tangent for each (AtlasTastic's World, 165,000
+  // points, took half a second on a budget Android phone, 2026-12-21).
+  let west = Infinity
+  let east = -Infinity
+  let south = Infinity
+  let north = -Infinity
   for (const polygons of shapes) {
     for (const polygon of polygons) {
-      for (const [lon, lat] of polygon[0]) {
-        const x = mercatorX(lon)
-        const y = mercatorY(lat)
-        if (x < bounds.minX) bounds.minX = x
-        if (x > bounds.maxX) bounds.maxX = x
-        if (y < bounds.minY) bounds.minY = y
-        if (y > bounds.maxY) bounds.maxY = y
+      const ring = polygon[0]
+      for (let i = 0; i < ring.length; i++) {
+        const point = ring[i]
+        const lon = point[0]
+        const lat = point[1]
+        if (lon < west) west = lon
+        if (lon > east) east = lon
+        if (lat < south) south = lat
+        if (lat > north) north = lat
       }
     }
   }
-  return bounds
+  if (west > east) return { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
+  return { minX: mercatorX(west), maxX: mercatorX(east), minY: mercatorY(north), maxY: mercatorY(south) }
 }
 
 export function boundsCenter(bounds: MercatorBounds): LonLat {

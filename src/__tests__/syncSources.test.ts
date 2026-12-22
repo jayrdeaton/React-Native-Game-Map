@@ -167,6 +167,23 @@ describe('syncSources', () => {
     expect(fake.sources.get('a')).toBeDefined()
   })
 
+  // AtlasTastic's loadout, 2026-12-21: the place picked went under the terrain with every new pick.
+  it('keeps a layer under the one of ours it names, as what is drawn there comes and goes and the rest are put in order', () => {
+    const { map, order, calls } = fakeMap(['water'])
+    const synced = newSynced()
+    const layer = (id: string, beforeId?: string): MapSource => ({ id, data: collection(id), layers: [{ id, type: 'fill', beforeId }] })
+    const [terrain, board, loose] = [layer('terrain'), layer('board'), layer('loose')]
+    const sync = (...sources: MapSource[]) => syncSources(map, sources, synced, new Map())
+    sync(board, layer('japan', 'loose'), loose)
+    expect(order()).toEqual(['water', 'board', 'japan', 'loose'])
+    calls.length = 0
+    sync(board, layer('italy', 'loose'), loose)
+    expect(order()).toEqual(['water', 'board', 'italy', 'loose'])
+    expect(calls).toEqual(['removeLayer japan', 'removeSource japan', 'addSource italy', 'addLayer italy before loose'])
+    sync(terrain, board, layer('france', 'loose'), loose)
+    expect(order()).toEqual(['water', 'terrain', 'board', 'france', 'loose'])
+  })
+
   it('adds everything again to a new style', () => {
     const fake = fakeMap()
     const sources: MapSource[] = [{ id: 'a', data: collection('a'), layers: [fill('a-fill')] }]

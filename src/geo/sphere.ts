@@ -14,9 +14,11 @@ import type { GeoPolygon, LonLat } from './types'
 export type Vec3 = [number, number, number]
 
 // A shape ready to be moved: each polygon's rings as flat [x, y, z, x, y, z, ...] lists of points on
-// the unit sphere, the point it's moved by, and how far its furthest point is from there.
+// the unit sphere, the point it's moved by, and how far its furthest point is from there. The lists are typed arrays,
+// which Worklets copies to the UI thread whole: as plain arrays it copied them a number at a time, half a second for
+// Canada's 18,000 points on a budget Android phone (2026-12-21).
 export type PreparedShape = {
-  polygons: number[][][]
+  polygons: Float64Array[][]
   center: LonLat
   radiusDegrees: number
   // Where the shape's name goes (a unit vector, like the outline's points): the point inside its
@@ -83,15 +85,18 @@ function polygonsOf(geometry: GeoPolygon): number[][][][] {
 // out to the surface. Unlike a longitude/latitude box it isn't thrown by the antimeridian (Russia,
 // Fiji) or a pole (Antarctica).
 export function sphereCenter(geometry: GeoPolygon): LonLat {
+  return middleOf(polygonsOf(geometry).map((polygon) => [polygon[0].flatMap(([lon, lat]) => toVector(lon, lat))]))
+}
+
+// sphereCenter, of rings already on the unit sphere (each polygon's outer one is its first).
+function middleOf(polygons: ArrayLike<number>[][]): LonLat {
   const min: Vec3 = [Infinity, Infinity, Infinity]
   const max: Vec3 = [-Infinity, -Infinity, -Infinity]
-  for (const polygon of polygonsOf(geometry)) {
-    for (const [lon, lat] of polygon[0]) {
-      const v = toVector(lon, lat)
-      for (let i = 0; i < 3; i++) {
-        if (v[i] < min[i]) min[i] = v[i]
-        if (v[i] > max[i]) max[i] = v[i]
-      }
+  for (const [outer] of polygons) {
+    for (let i = 0; i < outer.length; i++) {
+      const axis = i % 3
+      if (outer[i] < min[axis]) min[axis] = outer[i]
+      if (outer[i] > max[axis]) max[axis] = outer[i]
     }
   }
   const mid: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2]
@@ -102,27 +107,32 @@ export function sphereCenter(geometry: GeoPolygon): LonLat {
   return length < 1e-9 ? [0, 0] : toLonLat([mid[0] / length, mid[1] / length, mid[2] / length])
 }
 
-function angularDistanceDegrees(a: Vec3, b: Vec3): number {
-  const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-  return Math.acos(Math.max(-1, Math.min(1, dot))) / RADIANS
-}
-
 export function prepareShape(geometry: GeoPolygon): PreparedShape {
-  const center = sphereCenter(geometry)
-  const centerVector = toVector(center[0], center[1])
-  let radiusDegrees = 0
   const polygons = polygonsOf(geometry).map((polygon) =>
     polygon.map((ring) => {
-      const flat: number[] = []
-      for (const [lon, lat] of ring) {
-        const v = toVector(lon, lat)
-        flat.push(v[0], v[1], v[2])
-        radiusDegrees = Math.max(radiusDegrees, angularDistanceDegrees(centerVector, v))
+      const flat = new Float64Array(ring.length * 3)
+      for (let i = 0; i < ring.length; i++) {
+        const v = toVector(ring[i][0], ring[i][1])
+        flat[i * 3] = v[0]
+        flat[i * 3 + 1] = v[1]
+        flat[i * 3 + 2] = v[2]
       }
       return flat
     })
   )
-  return { polygons, center, radiusDegrees, labelAt: toVector(...labelPoint(geometry)) }
+  const center = middleOf(polygons)
+  const [cx, cy, cz] = toVector(center[0], center[1])
+  // The farthest point is the one with the least dot product with the middle, so one arc cosine does for them all.
+  let least = 1
+  for (const polygon of polygons) {
+    for (const flat of polygon) {
+      for (let i = 0; i < flat.length; i += 3) {
+        const dot = flat[i] * cx + flat[i + 1] * cy + flat[i + 2] * cz
+        if (dot < least) least = dot
+      }
+    }
+  }
+  return { polygons, center, radiusDegrees: Math.acos(Math.max(-1, least)) / RADIANS, labelAt: toVector(...labelPoint(geometry)) }
 }
 
 // A shape's largest part (by its outer ring's area), and the point inside it farthest from its edges
@@ -172,12 +182,6 @@ export function wrapLon(lon: number): number {
   return ((((lon + 180) % 360) + 360) % 360) - 180
 }
 
-// Rounded to about a meter, which keeps the overlay's GeoJSON (rebuilt every frame of a drag) small.
-function round5(value: number): number {
-  'worklet'
-  return Math.round(value * 1e5) / 1e5
-}
-
 // The point (x, y, z) moved toward or away from `c` along the great circle through both, its angle
 // from `c` times `scale`: a shape scaled about its own middle on the globe, every direction alike, as
 // AtlasTastic's hard levels hand pieces over at the wrong size (2026-12-06). Defined above the worklets
@@ -200,11 +204,15 @@ export function scaleAbout(c: Vec3, x: number, y: number, z: number, scale: numb
 // The shape moved so its center sits at `to` and turned `rotation` radians clockwise, as MultiPolygon
 // coordinates with longitudes unwrapped around `to`, and scaled about its middle by `scale` (1 unless
 // given: hard levels, scaleAbout).
+//
+// It runs for every point of a shape on every frame of a drag, so it makes nothing a point but the point itself: with a
+// vector made and two functions called for each, a budget Android phone took 6 µs a point rather than 3 (2026-12-21).
 export function placeShape(shape: PreparedShape, to: LonLat, rotation: number, scale?: number): number[][][][] {
   'worklet'
-  const m = placementMatrix(shape.center, to, rotation)
+  const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = placementMatrix(shape.center, to, rotation)
   const s = scale ?? 1
   const c = s === 1 ? null : toVector(shape.center[0], shape.center[1])
+  const aroundLon = to[0]
   const polygons: number[][][][] = []
   for (let p = 0; p < shape.polygons.length; p++) {
     const rings: number[][][] = []
@@ -212,13 +220,20 @@ export function placeShape(shape: PreparedShape, to: LonLat, rotation: number, s
       const flat = shape.polygons[p][r]
       const ring: number[][] = []
       for (let i = 0; i < flat.length; i += 3) {
-        const v = c ? scaleAbout(c, flat[i], flat[i + 1], flat[i + 2], s) : [flat[i], flat[i + 1], flat[i + 2]]
-        const x = m[0] * v[0] + m[1] * v[1] + m[2] * v[2]
-        const y = m[3] * v[0] + m[4] * v[1] + m[5] * v[2]
-        const z = m[6] * v[0] + m[7] * v[1] + m[8] * v[2]
-        const lon = Math.atan2(y, x) / RADIANS
-        const lat = Math.asin(Math.max(-1, Math.min(1, z))) / RADIANS
-        ring.push([round5(unwrapLon(lon, to[0])), round5(lat)])
+        let a = flat[i]
+        let b = flat[i + 1]
+        let d = flat[i + 2]
+        if (c) {
+          const v = scaleAbout(c, a, b, d, s)
+          a = v[0]
+          b = v[1]
+          d = v[2]
+        }
+        const z = m6 * a + m7 * b + m8 * d
+        const lon = Math.atan2(m3 * a + m4 * b + m5 * d, m0 * a + m1 * b + m2 * d) / RADIANS
+        const lat = Math.asin(z > 1 ? 1 : z < -1 ? -1 : z) / RADIANS
+        // unwrapLon around `to`, rounded to about a meter, which keeps the text the map is handed every frame short.
+        ring.push([Math.round((lon + 360 * Math.round((aroundLon - lon) / 360)) * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5])
       }
       rings.push(ring)
     }
@@ -282,7 +297,7 @@ export const OVERLAY_LAT_LIMIT = MAX_MERCATOR_LAT - 1
 // doesn't matter to either.
 export function fitsOnMap(shape: PreparedShape, lat: number, rotation: number, scale?: number): boolean {
   'worklet'
-  const m = placementMatrix(shape.center, [shape.center[0], lat], rotation)
+  const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = placementMatrix(shape.center, [shape.center[0], lat], rotation)
   const s = scale ?? 1
   const c = s === 1 ? null : toVector(shape.center[0], shape.center[1])
   const zLimit = Math.sin(OVERLAY_LAT_LIMIT * RADIANS)
@@ -291,12 +306,18 @@ export function fitsOnMap(shape: PreparedShape, lat: number, rotation: number, s
     let winding = 0
     let previousLon = 0
     for (let i = 0; i < outer.length; i += 3) {
-      const v = c ? scaleAbout(c, outer[i], outer[i + 1], outer[i + 2], s) : [outer[i], outer[i + 1], outer[i + 2]]
-      const x = m[0] * v[0] + m[1] * v[1] + m[2] * v[2]
-      const y = m[3] * v[0] + m[4] * v[1] + m[5] * v[2]
-      const z = m[6] * v[0] + m[7] * v[1] + m[8] * v[2]
+      let a = outer[i]
+      let b = outer[i + 1]
+      let d = outer[i + 2]
+      if (c) {
+        const v = scaleAbout(c, a, b, d, s)
+        a = v[0]
+        b = v[1]
+        d = v[2]
+      }
+      const z = m6 * a + m7 * b + m8 * d
       if (z > zLimit || z < -zLimit) return false
-      const lon = Math.atan2(y, x) / RADIANS
+      const lon = Math.atan2(m3 * a + m4 * b + m5 * d, m0 * a + m1 * b + m2 * d) / RADIANS
       if (i > 0) {
         let step = lon - previousLon
         if (step > 180) step -= 360

@@ -16,7 +16,8 @@ npm install @tastic/map @maplibre/maplibre-react-native maplibre-gl
 
 On iOS and Android the map is MapLibre Native (`@maplibre/maplibre-react-native`, a native module with a config plugin
 for `app.json`); on the web it's `maplibre-gl`. Both also need `react`, `react-native`, `react-native-reanimated` and
-`react-native-worklets`. The `./geo` entry needs none of them.
+`react-native-worklets`. A globe's halo and stars (`MapSurface`'s `space`) need `react-native-svg`. The `./geo` entry
+needs none of them.
 
 maplibre-gl loads a web worker from a URL of its own, which Metro doesn't bundle. Copy it into your app's `public/`
 folder on every install, and add `public/maplibre-gl-worker.mjs` to `.gitignore`:
@@ -29,10 +30,10 @@ folder on every install, and add `public/maplibre-gl-worker.mjs` to `.gitignore`
 
 ## Two entries
 
-| Entry             | What's in it                                                                                             |
-| ----------------- | -------------------------------------------------------------------------------------------------------- |
-| `@tastic/map`     | Everything: the map, the style hook and trims, the wheel, the sources' types, and the geo math.          |
-| `@tastic/map/geo` | The geo math alone. Imports no React, React Native or MapLibre, so code that can't load them can use it. |
+| Entry             | What's in it                                                                                                         |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `@tastic/map`     | Everything: the map, the halo, the glide, the style hook and trims, the wheel, the sources' types, and the geo math. |
+| `@tastic/map/geo` | The geo math alone. Imports no React, React Native or MapLibre, so code that can't load them can use it.             |
 
 The root entry is read from source (`src/`) by Metro, on the device, in the browser and in Expo's server render of a
 web page, so `MapSurface.web.tsx` and `useWheel.web.ts` are picked on the web. Its built files have only the native map.
@@ -80,42 +81,75 @@ its own that can't be turned off. Show the map's credit yourself ("© OpenStreet
 
 ### `MapSurface`
 
-| Prop              | Type                     |                                                                                                                                                                                                                                                |
-| ----------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mapStyle`        | `StyleSpecification`     | The style, such as `useMapStyle`'s, trimmed as you like. A new object is a new style: the map loads it and draws the sources on it again.                                                                                                      |
-| `camera`          | `SharedValue<MapCamera>` | Where the map looks. It jumps there whenever the value changes, from the UI thread or from React.                                                                                                                                              |
-| `startCamera`     | `MapCamera`              | Where the map looks when it's first made. Its `projection` is read once: a globe camera draws the globe on the web for the map's life (The globe, below).                                                                                      |
-| `sources`         | `readonly MapSource[]`   | Drawn on top of the style (or under a layer's `beforeId`), in order. Keep the array and each source's data the same objects between renders unless they've changed: on the web a changed source's data is sent to maplibre-gl's worker again.  |
-| `width`, `height` | `number`                 | The map's size in points. It fills its parent; on the web maplibre-gl is sized by these.                                                                                                                                                       |
-| `onReady`         | `() => void`, optional   | 0.2.0+. Called once, the first time the map has drawn its tiles and the sources (maplibre-gl's first `idle` after they're added; MapLibre Native's `onDidFinishRenderingMapFully`), for fading a map in. It may never come (no tiles offline). |
+| Prop              | Type                                      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mapStyle`        | `StyleSpecification`                      | The style, such as `useMapStyle`'s, trimmed as you like. A new object is a new style: the map loads it and draws the sources on it again.                                                                                                                                                                                                                                                                                                                                   |
+| `camera`          | `SharedValue<MapCamera>`                  | Where the map looks. It jumps there whenever the value changes, from the UI thread or from React.                                                                                                                                                                                                                                                                                                                                                                           |
+| `startCamera`     | `MapCamera`                               | Where the map looks when it's first made. Its `projection` is read once: a globe camera draws the globe for the map's life, on the phones with MapLibre Native's globe build (The globe, below).                                                                                                                                                                                                                                                                            |
+| `sources`         | `readonly MapSource[]`                    | Drawn on top of the style (or under a layer's `beforeId`), in order. Keep the array and each source's data the same objects between renders unless they've changed: on the web a changed source's data is sent to maplibre-gl's worker again.                                                                                                                                                                                                                               |
+| `width`, `height` | `number`                                  | The map's size in points. It fills its parent; on the web maplibre-gl is sized by these.                                                                                                                                                                                                                                                                                                                                                                                    |
+| `onReady`         | `() => void`, optional                    | 0.2.0+. Called the first time the map has drawn its tiles and the sources, and again for each new `mapStyle` (0.6.0+; once in all before) (maplibre-gl's first `idle` after they're added; MapLibre Native's `onDidFinishRenderingMapFully`), for fading a map in, or a layer that needs another drawn over it. It may never come (no tiles offline).                                                                                                                       |
+| `flight`          | `MapFlight \| null`, optional             | 0.6.0+. A flight of the map's own, `{ id, to }`: MapLibre's `flyTo`, for a long move (Flights, below).                                                                                                                                                                                                                                                                                                                                                                      |
+| `flying`          | `SharedValue<boolean>`, optional          | 0.6.0+. True while the map flies. The map doesn't jump to `camera` meanwhile; setting it false ends the flight where the camera is.                                                                                                                                                                                                                                                                                                                                         |
+| `onLanded`        | `(id: number) => void`, optional          | 0.6.0+. Called with a flight's id when it lands.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `captureRef`      | `RefObject<MapCapture \| null>`, optional | 0.6.0+. Where the map puts a `MapCapture` once it can make one: `() => Promise<string>`, an image of the map as it is now, its sources and all, without what's drawn over it (a file URI on iOS and Android, from MapLibre Native's `createStaticMapImage`; a PNG data URI on the web, from the canvas).                                                                                                                                                                    |
+| `space`           | `MapSpace`, optional                      | 0.6.0+. The space round a globe: `{ color, halo?, haloShown?, haloStrength?, stars? }`. `color` is the screen's behind the map (seen through it on iOS and the web; on Android the map paints it, through an app's patch to maplibre-react-native that gives its view a `spaceColor` prop, AtlasTastic's and How Big's); `halo` a soft halo's color (The halo, below), faded by `haloShown` (0 to 1) and scaled by `haloStrength`; `stars` a field of stars (Stars, below). |
 
 ### `MapSource` and `MapLayer`
 
 A source is `{ id, layers, tolerance?, data }`, `{ id, layers, tolerance?, animatedData }` or `{ id, layers, styleSource }`:
 
-- `data: GeoJSON.FeatureCollection` is drawn again whenever a new object is passed.
+- `data: GeoJSON.FeatureCollection` is drawn again whenever a new object is passed. Data that changes all at once
+  (another place lit, say) is better given a new source `id`: under the same id MapLibre goes on drawing tiles cut
+  from the old data until the new ones are ready, so the old shape shows for a moment, or nothing does (AtlasTastic's
+  `placedKey`).
 - `animatedData: SharedValue<GeoJSON.FeatureCollection>` is drawn again every frame it changes, without a render: on
   iOS and Android it goes straight from the UI thread to MapLibre Native.
 - `styleSource` (0.4.0+) draws the layers from one of the style's own sources, its vector tiles, by the style's name
   for it, rather than from data of yours: a part of the style taken out of it and drawn back while you list it, so it
-  comes and goes without the style being loaded again (`styleLayersOf`, below). Its layers have a `source-layer`. They
+  comes and goes without the style being loaded again (`styleLayersOf`, below). Its layers have a `source-layer`, or
+  are `raster` layers (0.6.0+) on a picture the style lists, such as OpenFreeMap's shaded relief, `ne2_shaded`. They
   go over the style and under your other layers, and are left out while the style hasn't got that source (the blank
   style offline).
 - `tolerance` is how far MapLibre simplifies a shape as it cuts it into tiles (its default is 0.375). `0` keeps every
   point, which a fill with narrow straits needs, or it crosses itself and draws stray slivers.
 
 A layer is a MapLibre style layer of type `fill`, `line`, `circle` or `symbol` without its `source`, plus an optional
-`beforeId`: the style's own layer to draw under, such as its names (`lastLabelsStart`). `beforeId` is read when the
-layer is first added. A symbol layer with text needs a style with glyphs (`canDrawNames`), which the blank fallback
-hasn't got.
+`beforeId`: the style's own layer to draw under, such as its names (`lastLabelsStart`), or one of your own layers
+(0.6.0+), which it stays under as sources come and go (the web stacks your layers without a `beforeId` first and those
+with one after). `beforeId` is read when the layer is first added. A symbol layer with text needs a style with glyphs
+(`canDrawNames`), which the blank fallback hasn't got.
 
-| Export                     |                                                                                                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NO_FEATURES`              | An empty feature collection.                                                                                                                |
-| `featureColor(fallback)`   | A color expression: each feature's own `color` property, else `fallback`.                                                                   |
-| `TILE_GRID`                | MapLibre's tile grid, 8,192 to a tile: a GeoJSON source's points are snapped to it, `TILE_GRID × 2^zoom` across the world at a tile's zoom. |
-| `isAnimatedSource(source)` | Whether a source has `animatedData`.                                                                                                        |
-| `isStyleSource(source)`    | Whether a source has `styleSource` (0.4.0+).                                                                                                |
+| Export                                   |                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NO_FEATURES`                            | An empty feature collection.                                                                                                                                                                                                                                                                                                                                                                                          |
+| `featureColor(fallback)`                 | A color expression: each feature's own `color` property, else `fallback`.                                                                                                                                                                                                                                                                                                                                             |
+| `TILE_GRID`                              | MapLibre's tile grid, 8,192 to a tile: a GeoJSON source's points are snapped to it, `TILE_GRID × 2^zoom` across the world at a tile's zoom.                                                                                                                                                                                                                                                                           |
+| `isAnimatedSource(source)`               | Whether a source has `animatedData`.                                                                                                                                                                                                                                                                                                                                                                                  |
+| `isStyleSource(source)`                  | Whether a source has `styleSource` (0.4.0+).                                                                                                                                                                                                                                                                                                                                                                          |
+| `readyMapData(data, characters = 50000)` | 0.6.0+. Gets a source's data ready for the native map a part at a time (about `characters` of its text a call, a feature at the least), and is true once it's all ready. Call it in idle time before a big source goes on the map, so the map doesn't hold the JavaScript thread up when it does (AtlasTastic's loadout readies a board this way). Always true on the web, where maplibre-gl takes the data as it is. |
+
+### Flights
+
+0.6.0+. The app moves the camera itself a frame at a time for short moves, but a long one (to a new place) is better
+flown by MapLibre: moved a frame at a time across the world, MapLibre Native cancelled tile requests mid-move and never
+asked again, leaving the map on coarse tiles (How Big?, 2026-12-02). Give the map a `flight`, `{ id, to }`, a new `id`
+for each flight:
+
+- The map flies there with MapLibre's `flyTo`, started once the JavaScript thread is idle on the phones (`whenIdle`,
+  below), and sets `flying` true.
+- It lands after `flightMs(from, to)` (600 to 1800 ms by how far it goes), is put exactly at `to`, sets `flying` false
+  and calls `onLanded(id)`. The same `id` with a new `to` retargets it mid-air, keeping its landing time.
+- Set `camera` to `to` as you start the flight, with `flying` true first, to put what you draw over the map at its
+  landing unseen: the map doesn't jump to `camera` while it flies.
+- A gesture takes the map from a flight by setting `flying` false: the map then jumps to `camera` as usual.
+- On the web a jump queued before a flight began is dropped, so a jump still on its way can't cancel the flight.
+
+`whenIdle(start)` runs `start` once the JavaScript thread is idle on the phones (at most `IDLE_WAIT_MS`, 1.2 s), and at
+once on the web, and returns a cancel. A screen being built commits to React again and again, and Reanimated holds its
+updates to the map's camera while React commits, so a flight started with the screen came through as one jump at its
+end (AtlasTastic, 2026-12-20). `MapSurface` uses it for its flights; use it for any camera animation started as a
+screen mounts.
 
 ## The style
 
@@ -133,6 +167,17 @@ Trim the style in a `useMemo` of your own:
 | `withoutBoundaries(style)` | Country, state and disputed borders. Coastlines stay.       |
 | `withoutRoads(style)`      | Roads, railways, airports and buildings.                    |
 | `withoutRivers(style)`     | River lines and wide rivers' water. Lakes and the sea stay. |
+
+0.6.0+, two more:
+
+- `withClearBorders(style)` makes borders you can see: state and province lines at every zoom (Positron draws them only
+  from zoom 8, closer in than a state is framed; OpenFreeMap's tiles carry admin level 4 from zoom 2), and Dark's
+  borders lightened to Positron's contrast (states 34% gray, countries 38%).
+- `withLayerSlot(style, id)` adds a hidden layer `id` at the start of the style's closing run of names, or last in a
+  style without names. Give it as your layers' `beforeId` so they go under the names in every style, the blank fallback
+  and a style trimmed of its names included. **A layer's `beforeId` must never change once it's on the map:**
+  MapLibre React Native 11.5 crashes on Android when it does (set to none, or to another id while a new style loads).
+  Trim the style first, then add the slot.
 
 `lastLabelsStart(style)` is the first of the style's closing run of name layers, for a layer's `beforeId`, and
 `canDrawNames(style)` says whether it has glyphs.
@@ -169,7 +214,12 @@ as of December 2026 (`2026.11.2-globe`, from maplibre/maplibre-native#4533), pic
 
 With it, a globe camera sets the style's `projection` to `vertical-perspective`, as on the web, and the camera moves on
 the UI thread (the native `Camera`'s `stop`, from Reanimated's animated props). That needs the native `Camera` to hand
-Reanimated its view (`getAnimatableRef`), which maplibre-react-native 11.5.2 doesn't yet. On a released MapLibre Native,
+Reanimated its view (`getAnimatableRef`), which maplibre-react-native 11.5.2 doesn't yet: AtlasTastic and How Big
+patch it (`patches/@maplibre+maplibre-react-native+11.5.2.patch`, patch-package, made with an exclude for
+`android/build`, `ios/build` and `.cxx`). The same patch gives `Map` a `spaceColor` prop, which `MapSurface` sets from
+`space.color` on Android: the map's GL surface gets an alpha config, is made translucent and drawn as a media overlay,
+and a small `MLRNSpaceView` surface under it shows the space's color. Without it the space round a globe is black on
+Android, whatever is behind the map. On a released MapLibre Native,
 a globe camera is drawn flat while the math puts things on a sphere, so give the phones flat cameras there:
 
 ```tsx
@@ -191,6 +241,43 @@ const startCamera = fitCamera(bounds, width, height, 0.9, padding, projection)
   outline over the horizon follows the rim; `onNearSide` says which side a place is on. `unprojectFromScreen` gives a
   point off the globe the nearest point of its rim.
 - The globe's math matches maplibre-gl's own `map.project` to well under a point (checked in AtlasTastic, 2026-12-18).
+- **The projection is fixed** when a map is made. To switch between the globe and the flat map, mount a new
+  `MapSurface` (`key={projection}`) with a `startCamera` in the new projection.
+
+### The halo
+
+0.6.0+. For `space.halo`, `MapSurface` draws a soft halo round a globe, under the map (over it on Android, with the
+globe cut out, faded out while the globe changes size and back once it's still): it shows only in the space round the globe, and its inner edge outlines the globe where land meets that
+space. Without it the globe reads as a flat disk, and in light mode the Arctic's near-white land runs into the
+background. The map's text color is a good one (a soft shade in light mode, a faint glow in dark). It needs
+`react-native-svg` (an optional peer). `haloBox(camera, width, height)` is where it goes (null once the globe covers
+the screen), `HALO_REACH` how far past the rim (a share of the globe's radius) and `HALO_STOPS` its gradient.
+`space.haloStrength` scales its opacity: 1 is the soft shade, 0.2 at the rim; a color of its own at 3.6 is a thin
+glow (AtlasTastic's blue atmosphere on black space).
+
+### Stars
+
+0.6.0+. For `space.stars`, `MapSurface` draws a field of stars in the space round a globe, the same every time
+(`starLayers(width, height)` on `@tastic/map/geo`: about 11 to every 128 points square from a seeded random, four
+brightnesses, about a fifth of them blue, `STAR_COLORS`, each brightness one path). It sits still while the globe turns. Under the map on iOS and the web, where the map is clear outside the
+globe; on Android, where nothing shows through the map, over it with a hole cut at the globe (`over`), faded while the
+globe moves and gone once the globe fills the screen.
+
+## The glide
+
+0.6.0+. `useMapGlide(camera)` gives `{ glide, stop }`, worklets, for a pan that glides to a stop once the finger lifts,
+on the globe and the flat map alike. Call `glide(start, dx, dy, vx, vy, height)` from a pan's `onEnd`: the camera the
+pan started from, how far it went, the finger's speed in points a second and the map's height. It carries on through
+`panCamera` with Reanimated's `withDecay` (`GLIDE_DECELERATION`, 0.998), from at least `GLIDE_MIN_SPEED` (120 points a
+second) and at most `GLIDE_MAX_SPEED` (6,000). Call `stop()` on any touch, pinch or flight.
+
+```tsx
+const glide = useMapGlide(camera)
+const pan = Gesture.Pan()
+  .onBegin(() => glide.stop())
+  .onUpdate((e) => camera.set(panCamera(start.value, e.translationX, e.translationY, height)))
+  .onEnd((e) => glide.glide(start.value, e.translationX, e.translationY, e.velocityX, e.velocityY, height))
+```
 
 ## The geo math
 
@@ -200,7 +287,7 @@ Everything here is also on `@tastic/map/geo`. The functions marked `'worklet'` i
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Types         | `LonLat` (`[lon, lat]`), `GeoPolygon` (a GeoJSON Polygon or MultiPolygon), `MapCamera` (`{ center, zoom, projection?, offset? }`), `MapProjection` (`'mercator'` or `'globe'`), `ScreenOffset` (`{ x, y }`), `MapFrame` (a camera and the map's size), `MapPadding`, `MercatorBounds`, `Vec3`, `PreparedShape`                                                                                                                                                                                    |
 | Web Mercator  | `TILE_SIZE` (512), `MAX_MERCATOR_LAT`, `MIN_ZOOM`, `MAX_ZOOM`, `mercatorX`, `mercatorY`, `lonFromMercatorX`, `latFromMercatorY`                                                                                                                                                                                                                                                                                                                                                                   |
-| The globe     | `mapLibreZoom` (the zoom to hand MapLibre for a camera), `mapLibrePadding` (the padding that puts its middle at its `offset`), `onNearSide`, `globeRadius`, `globeRimRadius` and `zoomForRim` (the globe's size on the screen), `globeCameraDistance`, `GLOBE_FOV`                                                                                                                                                                                                                                                                                                      |
+| The globe     | `mapLibreZoom` (the zoom to hand MapLibre for a camera), `mapLibrePadding` (the padding that puts its middle at its `offset`), `onNearSide`, `globeRadius`, `globeRimRadius` and `zoomForRim` (the globe's size on the screen), `globeCameraDistance`, `GLOBE_FOV`, `haloBox`, `HALO_REACH`, `HALO_STOPS`, `starLayers`, `STAR_COLORS`                                                                                                                                                            |
 | Either        | `projectToScreen`, `unprojectFromScreen`, `pointsPerDegree` (points a degree of the globe takes at a latitude), `boundsInView` (a box all inside the map, or the part inside some padding)                                                                                                                                                                                                                                                                                                        |
 | The camera    | `mercatorBounds`, `boundsCenter`, `fitCamera` (shapes filling a share of the map, with padding, flat or on the globe), `worldCamera`, `minZoomFor` and `clampCenterY` (where MapLibre itself stops; on the globe a third of the map's height across), `lerpCamera`, `flightMs`, `FLIGHT_MIN_MS`, `FLIGHT_MAX_MS`, `NO_PADDING`                                                                                                                                                                    |
 | Gestures      | `panCamera` (a drag; on the globe it turns, as MapLibre's globe pans), `pinchBase` and `pinchCamera` (a pinch about the fingers, re-based when the finger count changes), `zoomAround` (a zoom about a point, given the camera it zooms from)                                                                                                                                                                                                                                                     |

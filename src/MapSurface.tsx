@@ -1,10 +1,15 @@
-import { Camera, type CameraProps, type CameraRef, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-native'
-import { type ComponentProps, type Ref, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { StyleSheet } from 'react-native'
-import Animated, { type SharedValue, useAnimatedProps } from 'react-native-reanimated'
+import { Camera, type CameraEasing, type CameraProps, type CameraRef, GeoJSONSource, Layer, Map, type MapRef } from '@maplibre/maplibre-react-native'
+import { type ComponentProps, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { Platform, StyleSheet } from 'react-native'
+import Animated, { type SharedValue, useAnimatedProps, useAnimatedReaction, useSharedValue } from 'react-native-reanimated'
 
+import { textOf } from './dataText'
 import { mapLibrePadding, mapLibreZoom } from './geo/globe'
+import type { MapCamera } from './geo/mercator'
+import { GlobeHalo } from './GlobeHalo'
 import { isAnimatedSource, isStyleSource, type MapLayer, type MapSource, type MapSurfaceProps, NO_FEATURES } from './mapSources'
+import { SpaceStars } from './SpaceStars'
+import { useMapFlight } from './useMapFlight'
 
 // MapLibre's GeoJSONSource hands Reanimated its native view (getAnimatableRef), so an animated source's data is set
 // straight from the UI thread on every frame it changes, without going through React (HowBig's MapSurface).
@@ -14,7 +19,20 @@ const AnimatedGeoJSONSource = Animated.createAnimatedComponent(GeoJSONSource)
 // the camera moves, so a flight or a pan never waits on the JavaScript thread (busy building a screen, a flight's
 // frames came through all at once at its end, as one jump). Needs maplibre-react-native's Camera to hand Reanimated
 // its native view (getAnimatableRef), as its GeoJSONSource does.
-type Stop = { center: [number, number]; zoom: number; padding: { top: number; bottom: number; left: number; right: number }; duration: number }
+type Stop = { center: [number, number]; zoom: number; padding: { top: number; bottom: number; left: number; right: number }; duration: number; easing?: CameraEasing }
+
+// The native camera's stop for a camera: a jump (`duration` 0), or MapLibre's own flight there over `duration`.
+function stopOf(view: MapCamera, duration: number, easing?: CameraEasing): Stop {
+  'worklet'
+  const padding = mapLibrePadding(view)
+  return {
+    center: view.center,
+    zoom: mapLibreZoom(view),
+    padding: { top: Math.round(padding.top), bottom: Math.round(padding.bottom), left: Math.round(padding.left), right: Math.round(padding.right) },
+    duration,
+    easing
+  }
+}
 type StopCameraProps = Omit<CameraProps, 'ref'> & { stop?: Stop; ref?: Ref<{ getAnimatableRef: () => unknown }> }
 
 // Camera takes the stop's fields as its own props and hands them to its native view as `stop`. Once the camera's
@@ -30,6 +48,8 @@ function StopCamera({ stop, ref, ...props }: StopCameraProps) {
 const AnimatedCamera = Animated.createAnimatedComponent(StopCamera)
 
 const NO_FEATURES_JSON = JSON.stringify(NO_FEATURES)
+// How far out a globe may go on iOS, as on the web (MapSurface.web.tsx).
+const GLOBE_MIN_ZOOM = -4
 
 type LayerProps = ComponentProps<typeof Layer>
 
@@ -64,29 +84,53 @@ function styleLayerElements(sources: readonly MapSource[], mapStyle: MapSurfaceP
   return elements
 }
 
-function Source({ source }: { source: MapSource }) {
-  if (isAnimatedSource(source)) return <AnimatedSource id={source.id} tolerance={source.tolerance} layers={source.layers} animatedData={source.animatedData} />
-  if (isStyleSource(source)) return null
+// MapLibre's source hands its native view the data as text, and made that text again on every render: for AtlasTastic's
+// World (370,000 points, 10 MB) a second of a budget Android phone's JavaScript thread each time, once for every piece
+// placed (2026-12-21). So the text is made here once for each data object, whichever source or map it's drawn on (the
+// same places lit on one screen and outlined on the next), and with the layers' elements kept too, a source whose data
+// and layers haven't changed isn't rendered at all (GeoJSONSource is a memo).
+function DataSource({ id, tolerance, layers, data }: { id: string; tolerance?: number; layers: readonly MapLayer[]; data: GeoJSON.FeatureCollection }) {
+  const children = useMemo(() => layerElements(layers), [layers])
   return (
-    <GeoJSONSource id={source.id} data={source.data} tolerance={source.tolerance}>
-      {layerElements(source.layers)}
+    <GeoJSONSource id={id} data={textOf(data)} tolerance={tolerance}>
+      {children}
     </GeoJSONSource>
   )
 }
 
+function Source({ source }: { source: MapSource }) {
+  if (isAnimatedSource(source)) return <AnimatedSource id={source.id} tolerance={source.tolerance} layers={source.layers} animatedData={source.animatedData} />
+  if (isStyleSource(source)) return null
+  return <DataSource id={source.id} tolerance={source.tolerance} layers={source.layers} data={source.data} />
+}
+
 // The map on iOS and Android, through MapLibre Native. Every gesture of the map's own is off: it jumps to the camera
-// the app sets. Its logo, attribution button, compass and scale bar are off too; the map's credit is the app's to show
-// (OpenStreetMap's license asks for it).
-export function MapSurface({ mapStyle, camera, startCamera, sources, onReady }: MapSurfaceProps) {
+// the app sets, or flies itself (`flight`). Its logo, attribution button, compass and scale bar are off too; the map's
+// credit is the app's to show (OpenStreetMap's license asks for it).
+export function MapSurface({ mapStyle, camera, startCamera, sources, width, height, onReady, flight, flying, onLanded, captureRef, space }: MapSurfaceProps) {
   // Only where the map starts: later moves go through the camera's animated props.
   const [start] = useState(startCamera)
-  // onReady, once: the map renders fully again after every change.
+  // onReady, once for each style: the map renders fully again after every change.
   const ready = useRef(false)
   const onFullyRendered = () => {
     if (ready.current) return
     ready.current = true
     onReady?.()
   }
+
+  // The image of the map: MapLibre draws the map view, sources and all, into a temporary file.
+  const mapRef = useRef<MapRef>(null)
+  useEffect(() => {
+    if (!captureRef) return
+    captureRef.current = async () => {
+      const uri = await mapRef.current?.createStaticMapImage({ output: 'file' })
+      if (!uri) throw new Error('The map is not ready to capture')
+      return uri
+    }
+    return () => {
+      captureRef.current = null
+    }
+  }, [captureRef])
 
   // A globe camera (projection 'globe') draws the style on MapLibre Native's globe, in the same vertical perspective
   // the web's map uses (maplibre-gl's), so the camera math (globe.ts) holds on both. It needs a MapLibre Native that
@@ -96,23 +140,89 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, onReady }: 
   const globe = start.projection === 'globe'
   const shownStyle = useMemo(() => (globe ? { ...mapStyle, projection: { type: 'vertical-perspective' } } : mapStyle), [mapStyle, globe])
 
-  const initialViewState = useMemo(() => ({ center: start.center, zoom: mapLibreZoom(start), padding: mapLibrePadding(start) }), [start])
-  const cameraProps = useAnimatedProps(() => {
-    const view = camera.value
-    const padding = mapLibrePadding(view)
-    return {
-      stop: {
-        center: view.center,
-        zoom: mapLibreZoom(view),
-        padding: { top: Math.round(padding.top), bottom: Math.round(padding.bottom), left: Math.round(padding.left), right: Math.round(padding.right) },
-        duration: 0
-      }
+  // The map's own flights go through the same `stop` as the jumps, as MapLibre's flight there (easing 'fly'): while
+  // one is under way the stop is the flight's, so if the camera's props are applied again mid-flight (Android applies
+  // every prop it's handed, changed or not), the map flies on to the same place rather than jumping back. With no
+  // flight the stop is a jump to the camera.
+  const noFlight = useSharedValue(false)
+  const isFlying = flying ?? noFlight
+  const flightStop = useSharedValue<Stop | null>(null)
+  // Where the map was last sent, for how long a flight from there takes: the camera itself already holds where a
+  // flight lands by the time it starts.
+  const shown = useSharedValue<MapCamera>(start)
+  useAnimatedReaction(
+    () => ({ view: camera.value, inFlight: isFlying.value }),
+    ({ view, inFlight }) => {
+      if (!inFlight) shown.set(view)
+    }
+  )
+
+  useMapFlight({
+    flight: flight ?? null,
+    ready: true,
+    width,
+    from: () => shown.get(),
+    fly: (to, ms) => {
+      isFlying.set(true)
+      flightStop.set(stopOf(to, ms, 'fly'))
+    },
+    settle: (to) => {
+      shown.set(to)
+    },
+    onLanded: (id) => {
+      isFlying.set(false)
+      flightStop.set(null)
+      onLanded?.(id)
     }
   })
 
-  return (
-    <Map style={StyleSheet.absoluteFill} mapStyle={shownStyle as MapSurfaceProps['mapStyle']} onDidFinishRenderingMapFully={onFullyRendered} attribution={false} logo={false} compass={false} scaleBar={false} dragPan={false} touchZoom={false} doubleTapZoom={false} doubleTapHoldZoom={false} touchRotate={false} touchPitch={false}>
-      <AnimatedCamera minZoom={globe ? -4 : undefined} initialViewState={initialViewState} animatedProps={cameraProps} />
+  // With no flight the map is never flying, whoever set it last (a flight taken from it by a gesture).
+  useEffect(() => {
+    if (flight) return
+    isFlying.set(false)
+    flightStop.set(null)
+  }, [flight, isFlying, flightStop])
+
+  // The camera again, once a style has loaded. The projection comes with the style, and until then the map is Mercator,
+  // which won't zoom out past the world's height or look past its top and bottom: a globe's camera set before that was
+  // moved to fit, and as iOS applies only a stop that differs from the last, the globe stayed there, half as big again
+  // and on the equator, until the camera next moved (AtlasTastic's launch, where the globe holds still under the splash:
+  // 6 cold launches of 8 on the simulator, 2026-12-21). So the jump's length, which means nothing to a jump, goes from 0
+  // to 1 or back with each style.
+  const styles = useSharedValue(0)
+  const onStyleLoaded = () => {
+    ready.current = false
+    styles.set((styles.get() + 1) % 2)
+  }
+
+  const initialViewState = useMemo(() => ({ center: start.center, zoom: mapLibreZoom(start), padding: mapLibrePadding(start) }), [start])
+  const cameraProps = useAnimatedProps(() => {
+    if (isFlying.value) {
+      // Before the flight's own stop is set (it starts once the JavaScript thread is idle), nothing: the map stays put.
+      const stop = flightStop.value
+      return stop ? { stop } : {}
+    }
+    return { stop: stopOf(camera.value, styles.value) }
+  })
+  // Made once: a render of the camera hands its native view the last stop again, which on Android is applied again.
+  // A globe gets smaller than zoom 0 allows. iOS needs to be told it may; Android's map already goes there (the Stylo
+  // drew AtlasTastic's World globe 145 points across, under zoom 0's 163) and refuses the setting with an error in the
+  // log each time the camera is made (2026-12-21).
+  const cameraElement = useMemo(() => <AnimatedCamera minZoom={globe && Platform.OS === 'ios' ? GLOBE_MIN_ZOOM : undefined} initialViewState={initialViewState} animatedProps={cameraProps} />, [globe, initialViewState, cameraProps])
+
+  // Round a globe the map draws nothing. On iOS its view is clear there and the screen shows through. On Android its
+  // surface lies under the window with a hole cut for it, black round a globe over whatever was behind it, so the native
+  // map is given the space's color to show there (`spaceColor`, the app's patch to maplibre-react-native: README) and
+  // the halo goes over it. Drawn in a view like any other instead (MapLibre's texture mode) it was clear too, but showed
+  // a quarter fewer frames on a Stylo 6 (Home 45 a second for 57, the loadout's flights 34 for 44; 2026-12-21).
+  const android = Platform.OS === 'android'
+  const halo = globe && space?.halo ? <GlobeHalo camera={camera} width={width} height={height} color={space.halo} shown={space.haloShown} over={android} strength={space.haloStrength} /> : null
+  const stars = globe && space?.stars ? <SpaceStars camera={camera} width={width} height={height} shown={space.haloShown} over={android} /> : null
+  const spaceProps = android && globe && space ? { spaceColor: space.color } : null
+
+  const map = (
+    <Map ref={mapRef} {...spaceProps} style={StyleSheet.absoluteFill} mapStyle={shownStyle as MapSurfaceProps['mapStyle']} onDidFinishLoadingStyle={onStyleLoaded} onDidFinishRenderingMapFully={onFullyRendered} attribution={false} logo={false} compass={false} scaleBar={false} dragPan={false} touchZoom={false} doubleTapZoom={false} doubleTapHoldZoom={false} touchRotate={false} touchPitch={false}>
+      {cameraElement}
       {styleLayerElements(sources, mapStyle)}
       {sources
         .filter((source) => !isStyleSource(source))
@@ -120,5 +230,14 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, onReady }: 
           <Source key={source.id} source={source} />
         ))}
     </Map>
+  )
+  return (
+    <>
+      {android ? null : stars}
+      {android ? null : halo}
+      {map}
+      {android ? stars : null}
+      {android ? halo : null}
+    </>
   )
 }

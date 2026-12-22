@@ -3,13 +3,16 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { type SharedValue, useAnimatedReaction } from 'react-native-reanimated'
+import { type SharedValue, useAnimatedReaction, useSharedValue } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 
 import { mapLibrePadding, mapLibreZoom } from './geo/globe'
 import type { MapCamera } from './geo/mercator'
+import { GlobeHalo } from './GlobeHalo'
 import { isAnimatedSource, type MapSurfaceProps } from './mapSources'
+import { SpaceStars } from './SpaceStars'
 import { newSynced, syncSources, type SyncTarget } from './syncSources'
+import { useMapFlight } from './useMapFlight'
 
 // maplibre-gl's worker, copied into the app's public/ folder on install (the copy-maplibre-worker command), under the
 // app's base URL when it has one.
@@ -45,7 +48,7 @@ function AnimatedSource({ map, id, animatedData, latest }: AnimatedProps) {
 // in the browser. Its own interaction is off (`interactive: false`) and so is its attribution: it follows the camera
 // the app sets. HowBig's MapSurface.web.tsx has the story of each part (the worker, the loaded style, the
 // container's size).
-export function MapSurface({ mapStyle, camera, startCamera, sources, width, height, onReady }: MapSurfaceProps) {
+export function MapSurface({ mapStyle, camera, startCamera, sources, width, height, onReady, flight, flying, onLanded, captureRef, space }: MapSurfaceProps) {
   const containerRef = useRef<View>(null)
   const [map, setMap] = useState<MapLibreMap | null>(null)
   // Sources and layers can only be added to a style that has loaded, and every new style drops them (the app's after
@@ -59,12 +62,12 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   const [latest] = useState(() => new Map<string, GeoJSON.FeatureCollection>())
 
   const start = useRef({ mapStyle, view: startCamera })
-  // onReady, once: the first `idle` after the sources are first added, so they've been drawn too.
+  // onReady, once for each style: the first `idle` after the sources are added to it, so they've been drawn too.
   const onReadyNow = useRef(onReady)
   useEffect(() => {
     onReadyNow.current = onReady
   }, [onReady])
-  const readyAsked = useRef(false)
+  const readyAsked = useRef<MapLibreMap['style'] | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -106,22 +109,82 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   useEffect(() => {
     if (!map?.style || map.style !== loadedStyle.current) return
     syncSources(map as unknown as SyncTarget, sources, synced.current, latest)
-    if (readyAsked.current) return
-    readyAsked.current = true
+    if (readyAsked.current === map.style) return
+    readyAsked.current = map.style
     map.once('idle', () => onReadyNow.current?.())
   }, [map, styleLoads, sources, latest])
 
-  const moveCamera = (view: MapCamera) => {
+  // The camera the app sets, jumped to as it changes, except while the map flies itself (`flight`). The jumps go
+  // through the page's thread (scheduleOnRN), so one queued before a flight began would cancel it if it ran after: each
+  // carries the id of the latest flight when it was queued, and a jump from before the latest flight is dropped (How
+  // Big?, 2026-12-02: a roll sometimes left the map near the old pair).
+  const noFlight = useSharedValue(false)
+  const isFlying = flying ?? noFlight
+  const epoch = useSharedValue(0)
+  const flown = useRef(0)
+  // Where the map was last sent, for how long a flight from there takes.
+  const lastView = useRef(startCamera)
+  const moveCamera = (view: MapCamera, at: number) => {
+    if (at < flown.current) return
+    lastView.current = view
     map?.jumpTo({ center: view.center, zoom: mapLibreZoom(view), padding: mapLibrePadding(view) })
   }
 
   useAnimatedReaction(
     () => camera.value,
     (view) => {
-      scheduleOnRN(moveCamera, view)
+      if (!isFlying.value) scheduleOnRN(moveCamera, view, epoch.value)
     },
     [map, camera]
   )
+
+  // A gesture taking the map from a flight sets `flying` false: the map jumps to where the camera is then.
+  useAnimatedReaction(
+    () => isFlying.value,
+    (inFlight, was) => {
+      if (was && !inFlight) scheduleOnRN(moveCamera, camera.value, epoch.value)
+    },
+    [map, camera]
+  )
+
+  useMapFlight({
+    flight: flight ?? null,
+    ready: map !== null,
+    width,
+    from: () => lastView.current,
+    fly: (to, ms, id) => {
+      isFlying.set(true)
+      flown.current = id
+      epoch.set(id)
+      lastView.current = to
+      map?.flyTo({ center: to.center, zoom: mapLibreZoom(to), padding: mapLibrePadding(to), duration: ms })
+    },
+    settle: (to) => {
+      lastView.current = to
+      map?.jumpTo({ center: to.center, zoom: mapLibreZoom(to), padding: mapLibrePadding(to) })
+    },
+    onLanded: (id) => {
+      isFlying.set(false)
+      onLanded?.(id)
+    }
+  })
+
+  useEffect(() => {
+    if (!flight) isFlying.set(false)
+  }, [flight, isFlying])
+
+  // The image of the map: the canvas is read in the frame it's drawn, since WebGL clears it after.
+  useEffect(() => {
+    if (!map || !captureRef) return
+    captureRef.current = () =>
+      new Promise((resolve) => {
+        map.once('render', () => resolve(map.getCanvas().toDataURL('image/png')))
+        map.triggerRepaint()
+      })
+    return () => {
+      captureRef.current = null
+    }
+  }, [map, captureRef])
 
   useEffect(() => {
     map?.resize()
@@ -131,6 +194,8 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   // sized outright inside a wrapper that fills its parent.
   return (
     <View style={StyleSheet.absoluteFill}>
+      {startCamera.projection === 'globe' && space?.stars ? <SpaceStars camera={camera} width={width} height={height} shown={space.haloShown} /> : null}
+      {startCamera.projection === 'globe' && space?.halo ? <GlobeHalo camera={camera} width={width} height={height} color={space.halo} shown={space.haloShown} strength={space.haloStrength} /> : null}
       <View ref={containerRef} style={{ width, height }} />
       {sources.filter(isAnimatedSource).map((source) => (
         <AnimatedSource key={source.id} map={map} id={source.id} animatedData={source.animatedData} latest={latest} />
