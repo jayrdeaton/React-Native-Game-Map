@@ -1,5 +1,5 @@
 import { Camera, type CameraEasing, type CameraProps, type CameraRef, GeoJSONSource, Layer, Map, type MapRef } from '@maplibre/maplibre-react-native'
-import { type ComponentProps, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { type ComponentProps, Fragment, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { Platform, StyleSheet } from 'react-native'
 import Animated, { type SharedValue, useAnimatedProps, useAnimatedReaction, useSharedValue } from 'react-native-reanimated'
 
@@ -190,10 +190,19 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   // 6 cold launches of 8 on the simulator, 2026-12-21). So the jump's length, which means nothing to a jump, goes from 0
   // to 1 or back with each style.
   const styles = useSharedValue(0)
+  // The style the map has loaded, and how many it has: the style sources' layers are on the map only while it's the one
+  // asked for, and are made again for each. maplibre-react-native on Android puts back only the GeoJSON sources after a
+  // new style, with their layers, and one of these it still held, given another layer to go over, was added twice, which
+  // threw and left the app blank (AtlasTastic's map from color to gray over a board, on a Stylo 6, 2026-12-22). iOS puts
+  // every layer back itself.
+  const [loaded, setLoaded] = useState({ style: mapStyle, count: 0 })
   const onStyleLoaded = () => {
     ready.current = false
     styles.set((styles.get() + 1) % 2)
+    // The first style has them from the start.
+    if (Platform.OS === 'android') setLoaded((was) => ({ style: mapStyle, count: was.count + 1 }))
   }
+  const styleLayers = Platform.OS !== 'android' || loaded.style === mapStyle ? <Fragment key={Math.max(1, loaded.count)}>{styleLayerElements(sources, mapStyle)}</Fragment> : null
 
   const initialViewState = useMemo(() => ({ center: start.center, zoom: mapLibreZoom(start), padding: mapLibrePadding(start) }), [start])
   const cameraProps = useAnimatedProps(() => {
@@ -223,7 +232,7 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   const map = (
     <Map ref={mapRef} {...spaceProps} style={StyleSheet.absoluteFill} mapStyle={shownStyle as MapSurfaceProps['mapStyle']} onDidFinishLoadingStyle={onStyleLoaded} onDidFinishRenderingMapFully={onFullyRendered} attribution={false} logo={false} compass={false} scaleBar={false} dragPan={false} touchZoom={false} doubleTapZoom={false} doubleTapHoldZoom={false} touchRotate={false} touchPitch={false}>
       {cameraElement}
-      {styleLayerElements(sources, mapStyle)}
+      {styleLayers}
       {sources
         .filter((source) => !isStyleSource(source))
         .map((source) => (

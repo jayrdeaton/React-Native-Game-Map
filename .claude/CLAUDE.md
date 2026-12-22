@@ -142,7 +142,9 @@ For AtlasTastic's one map behind the whole app (its `MapStage`), which shows a l
 - **`styleLayersOf(style, part)`** (`useMapStyle.ts`, `StylePart` `'boundaries' | 'rivers'`): exactly the layers `withoutBoundaries` or `withoutRivers` takes out, as style sources grouped by the style's source, in the style's order. `withoutRivers` drops the `river` class from the water fill rather than a layer, so the rivers' part copies each `water` fill layer with that class alone (`<id>-river`). List them only with a style trimmed of the same part: their ids are the style's own.
 - **The web follows a new shared value:** the camera's reaction and each animated source's took `[map]` as their dependencies, so a new `camera` or `animatedData` object was never followed. They're `[map, camera]` and `[map, animatedData]`: AtlasTastic's stage hands one map each screen's piece in hand in turn.
 
-Tests: `syncSources.test.ts` ("a style source's layers"), `mapStyle.test.ts` (`styleLayersOf`). README: the source kinds and `styleLayersOf`. **Not checked on a phone:** MapLibre Native's `Layer` with a style source and `afterId`, and what it does when the style changes under it (light to dark).
+Tests: `syncSources.test.ts` ("a style source's layers"), `mapStyle.test.ts` (`styleLayersOf`). README: the source kinds and `styleLayersOf`.
+
+**A new style on Android** (2026-12-22, released in 0.6.1; AtlasTastic on a Stylo 6): maplibre-react-native puts back only GeoJSON sources, with their layers, once a new style has loaded, so a style-source layer was gone after a change of style (AtlasTastic's terrain, borders and rivers); and changing a mounted layer's `afterId` in the same commit as the style throws `CannotAddLayerException`, which closes the app to white. So on Android `MapSurface` takes the style-source layers off while a new style loads and makes them afresh for each one (`loaded`, set by the map's style-loaded event, and the `Fragment`'s key). iOS and the web put them back themselves. Checked on the Stylo: Vivid, Muted, Vivid on the globe and flat, nothing thrown.
 
 ## Space and stars (2026-12-21, released in 0.6.0)
 
@@ -167,7 +169,8 @@ published 0.1.0 by hand, added the repo (workflow `publish.yml`) as its trusted 
 (a version bump only, published with provenance). Now `npm run release:minor` (or patch) pushes a tag and `publish.yml`
 publishes it. 0.2.0 (`onReady`), 0.3.0 (the globe, 2026-12-18), 0.4.0 (the style's own sources, 2026-12-19) and 0.5.0 (the globe on MapLibre Native's pre-release and the camera on the UI thread, 2026-12-20) went out that way. 0.6.0
 (2026-12-21, with How Big?'s move and the space and stars, above) is AtlasTastic's map in color too: `MapLayer` takes `raster` layers from a `styleSource`, and
-`onReady` fires for each new style, where it fired once in all.
+`onReady` fires for each new style, where it fired once in all. 0.6.1 (2026-12-22) is Android's fix for a new style,
+above.
 
 ## Working rules
 
