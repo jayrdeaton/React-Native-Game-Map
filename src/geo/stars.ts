@@ -44,8 +44,9 @@ const dot = (x: number, y: number, r: number) => {
   return `M${f(x - r)} ${f(y)}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0`
 }
 
-// The stars over a box of this size, in its points, as a layer for each brightness and color that has any.
-export function starLayers(width: number, height: number): StarLayer[] {
+// The stars over a box of this size, in its points, as a layer for each brightness and color that has any. With a `hole`
+// (the globe's disc), those that would touch it are left out: for stars drawn over a picture of the map.
+export function starLayers(width: number, height: number, hole?: { x: number; y: number; r: number }): StarLayer[] {
   const paths = new Map<string, string[]>()
   for (let cy = 0; cy * CELL < height; cy++) {
     for (let cx = 0; cx * CELL < width; cx++) {
@@ -57,6 +58,7 @@ export function starLayers(width: number, height: number): StarLayer[] {
         const level = brightnessOf(next())
         const color = next() < BLUE_SHARE ? 'blue' : 'white'
         if (x > width || y > height) continue
+        if (hole && Math.hypot(x - hole.x, y - hole.y) < hole.r + r) continue
         const key = `${color}-${level}`
         const list = paths.get(key) ?? []
         list.push(dot(x, y, r))

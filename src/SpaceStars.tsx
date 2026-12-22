@@ -15,6 +15,7 @@ type Props = {
   width: number
   height: number
   shown?: SharedValue<number>
+  flying?: SharedValue<boolean>
   over?: boolean
 }
 
@@ -23,10 +24,10 @@ type Props = {
 // once and costs nothing after. MapSurface draws it under the map where the map is clear round a globe (iOS, the web);
 // on Android, where the map paints the space itself, over the map with a hole where the globe is, which keeps to the
 // globe as it last rested and fades the stars out while it grows, shrinks or moves, as the halo does (useRestingBox).
-export function SpaceStars({ camera, width, height, shown, over = false }: Props) {
+export function SpaceStars({ camera, width, height, shown, flying, over = false }: Props) {
   const layers = useMemo(() => starLayers(width, height), [width, height])
   const mask = `space-stars-${useId().replace(/[^\w-]/g, '')}`
-  const { held, rested } = useRestingBox(camera, width, height, over)
+  const { held, rested } = useRestingBox(camera, width, height, over, flying)
   // Over the map, none once the globe covers the screen (no box), or they'd be drawn over it.
   const fade = useAnimatedStyle(() => ({ opacity: (shown ? shown.value : 1) * (over ? (held.value ? rested.value : 0) : 1) }))
   // The globe's disc, the halo's box less its reach.

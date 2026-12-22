@@ -9,6 +9,7 @@ import type { MapCamera } from './geo/mercator'
 import { GlobeHalo } from './GlobeHalo'
 import { isAnimatedSource, isStyleSource, type MapLayer, type MapSource, type MapSurfaceProps, NO_FEATURES } from './mapSources'
 import { SpaceStars } from './SpaceStars'
+import { placeStyleLayers } from './styleLayers'
 import { useMapFlight } from './useMapFlight'
 
 // MapLibre's GeoJSONSource hands Reanimated its native view (getAnimatableRef), so an animated source's data is set
@@ -68,20 +69,9 @@ function AnimatedSource({ id, tolerance, layers, animatedData }: { id: string; t
   )
 }
 
-// The style sources' layers, drawn straight on the map from the style's own sources, each just above the one before
-// it, from the style's own last layer up: so in the order listed, over the style and under the app's GeoJSON layers,
-// whenever one comes. Those whose source the style hasn't got are left out.
+// The style sources' layers, drawn straight on the map from the style's own sources (styleLayers.ts has where each goes).
 function styleLayerElements(sources: readonly MapSource[], mapStyle: MapSurfaceProps['mapStyle']) {
-  let after = mapStyle.layers[mapStyle.layers.length - 1]?.id
-  const elements = []
-  for (const source of sources) {
-    if (!isStyleSource(source) || !mapStyle.sources[source.styleSource]) continue
-    for (const layer of source.layers) {
-      elements.push(<Layer key={layer.id} {...({ ...layer, source: source.styleSource, afterId: after } as LayerProps)} />)
-      after = layer.id
-    }
-  }
-  return elements
+  return placeStyleLayers(sources, mapStyle).map((layer) => <Layer key={layer.id} {...(layer as LayerProps)} />)
 }
 
 // MapLibre's source hands its native view the data as text, and made that text again on every render: for AtlasTastic's
@@ -146,7 +136,11 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   // flight the stop is a jump to the camera.
   const noFlight = useSharedValue(false)
   const isFlying = flying ?? noFlight
-  const flightStop = useSharedValue<Stop | null>(null)
+  // It starts as a jump to where the map starts, for a map made with a flight already waiting (its style came after the
+  // pair): the camera's first animated props must have a `stop`, as Reanimated hands a settled value back as a plain prop
+  // only if it was in those, and as a style if not. The camera then got a stop with no center and no padding, which put
+  // How Big?'s globe 31 points low on some launches (iOS simulator, 2026-12-22). With no flight it's cleared below.
+  const flightStop = useSharedValue<Stop | null>(stopOf(start, 0))
   // Where the map was last sent, for how long a flight from there takes: the camera itself already holds where a
   // flight lands by the time it starts.
   const shown = useSharedValue<MapCamera>(start)
@@ -225,8 +219,8 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   // the halo goes over it. Drawn in a view like any other instead (MapLibre's texture mode) it was clear too, but showed
   // a quarter fewer frames on a Stylo 6 (Home 45 a second for 57, the loadout's flights 34 for 44; 2026-12-21).
   const android = Platform.OS === 'android'
-  const halo = globe && space?.halo ? <GlobeHalo camera={camera} width={width} height={height} color={space.halo} shown={space.haloShown} over={android} strength={space.haloStrength} /> : null
-  const stars = globe && space?.stars ? <SpaceStars camera={camera} width={width} height={height} shown={space.haloShown} over={android} /> : null
+  const halo = globe && space?.halo ? <GlobeHalo camera={camera} width={width} height={height} color={space.halo} shown={space.haloShown} flying={isFlying} over={android} strength={space.haloStrength} /> : null
+  const stars = globe && space?.stars ? <SpaceStars camera={camera} width={width} height={height} shown={space.haloShown} flying={isFlying} over={android} /> : null
   const spaceProps = android && globe && space ? { spaceColor: space.color } : null
 
   const map = (

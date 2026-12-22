@@ -30,10 +30,10 @@ folder on every install, and add `public/maplibre-gl-worker.mjs` to `.gitignore`
 
 ## Two entries
 
-| Entry             | What's in it                                                                                                         |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `@tastic/map`     | Everything: the map, the halo, the glide, the style hook and trims, the wheel, the sources' types, and the geo math. |
-| `@tastic/map/geo` | The geo math alone. Imports no React, React Native or MapLibre, so code that can't load them can use it.             |
+| Entry             | What's in it                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@tastic/map`     | Everything: the map, the ground, the halo and stars, the glide, the style hook and trims, the wheel, the sources' types, and the geo math. |
+| `@tastic/map/geo` | The geo math alone. Imports no React, React Native or MapLibre, so code that can't load them can use it.                                   |
 
 The root entry is read from source (`src/`) by Metro, on the device, in the browser and in Expo's server render of a
 web page, so `MapSurface.web.tsx` and `useWheel.web.ts` are picked on the web. Its built files have only the native map.
@@ -109,8 +109,8 @@ A source is `{ id, layers, tolerance?, data }`, `{ id, layers, tolerance?, anima
   for it, rather than from data of yours: a part of the style taken out of it and drawn back while you list it, so it
   comes and goes without the style being loaded again (`styleLayersOf`, below). Its layers have a `source-layer`, or
   are `raster` layers (0.6.0+) on a picture the style lists, such as OpenFreeMap's shaded relief, `ne2_shaded`. They
-  go over the style and under your other layers, and are left out while the style hasn't got that source (the blank
-  style offline).
+  go over the style and under your other layers, or under a layer of the style's own that you name as their `beforeId`
+  (0.7.0+ on iOS and Android), and are left out while the style hasn't got that source (the blank style offline).
 - `tolerance` is how far MapLibre simplifies a shape as it cuts it into tiles (its default is 0.375). `0` keeps every
   point, which a fill with narrow straits needs, or it crosses itself and draws stray slivers.
 
@@ -170,9 +170,11 @@ Trim the style in a `useMemo` of your own:
 
 0.6.0+, two more:
 
-- `withClearBorders(style)` makes borders you can see: state and province lines at every zoom (Positron draws them only
-  from zoom 8, closer in than a state is framed; OpenFreeMap's tiles carry admin level 4 from zoom 2), and Dark's
-  borders lightened to Positron's contrast (states 34% gray, countries 38%).
+- `withClearBorders(style, colors?)` makes borders you can see: state and province lines at every zoom (Positron draws
+  them only from zoom 8, closer in than a state is framed; OpenFreeMap's tiles carry admin level 4 from zoom 2), and
+  Dark's borders lightened to Positron's contrast (states 34% gray, countries 38%). With `colors` (0.7.0+,
+  `BorderColors`, `{ country, state }`) every border is drawn in them instead: a ground's own `borders` (The ground,
+  below), which read on its terrain.
 - `withLayerSlot(style, id)` adds a hidden layer `id` at the start of the style's closing run of names, or last in a
   style without names. Give it as your layers' `beforeId` so they go under the names in every style, the blank fallback
   and a style trimmed of its names included. **A layer's `beforeId` must never change once it's on the map:**
@@ -193,6 +195,36 @@ const style = useMemo(() => full && withoutRivers(withoutBoundaries(full)), [ful
 const borders = useMemo(() => (full ? styleLayersOf(full, 'boundaries') : []), [full])
 const sources = useMemo(() => [...(showBorders ? borders : []), ...mine], [showBorders, borders, mine])
 ```
+
+## The ground
+
+0.7.0+. The map's colors, so apps on it look the same: a deep blue sea and green land with its shaded terrain, or
+OpenFreeMap's own greys, in black space with stars. Both are painted on Positron, whatever the app's own light or dark
+mode, so the map always looks the same.
+
+```tsx
+const ground = GROUNDS[name] // 'vivid' or 'muted' (GroundName)
+const full = useMapStyle(false, ground.land)
+const style = useMemo(() => full && withClearBorders(groundStyle(full, ground), ground.borders), [full, ground])
+const [drawn, setDrawn] = useState<StyleSpecification | null>(null)
+const terrain = useMemo(() => (style ? terrainSources(style, ground, drawn === style) : []), [style, ground, drawn])
+const sources = useMemo(() => [...terrain, ...mine], [terrain, mine])
+const space = useMemo(() => groundSpace(ground), [ground])
+// <MapSurface mapStyle={style} sources={sources} space={space} onReady={() => setDrawn(style)} ... />
+```
+
+| Export                                                              |                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GROUNDS`                                                           | The two grounds, `vivid` and `muted` (`GroundName`), each a `Ground`: `land` and `water`, `cover` (ice, woods, parks and the water's names, vivid's alone), `borders` (for `withClearBorders`, vivid's alone) and `glow` (`{ color, strength }`).       |
+| `groundStyle(style, ground)`                                        | Positron painted in the ground's colors, with a hidden layer, `TERRAIN_SLOT`, under its water for the terrain to go under. The blank style offline is handed back as it is.                                                                             |
+| `terrainSources(style, ground, ready)`                              | Natural Earth's shaded relief (public domain, served by OpenFreeMap) for `sources`, under the style's water. Unseen until `ready`, so the globe never has a white sea while its water is fetched. Hidden in Muted. None on a style without the picture. |
+| `TERRAIN_FADE_FROM_ZOOM`, `TERRAIN_FADE_TO_ZOOM`, `TERRAIN_FADE_MS` | The relief has no detail past zoom 5, so it fades into the land from 5.5 to 8; and how long it takes to come in once `ready`.                                                                                                                           |
+| `groundSpace(ground, haloShown?)`                                   | `MapSurface`'s `space`: `SPACE` (black) with stars and the ground's glow, a thin blue one in Vivid and a soft grey one in Muted.                                                                                                                        |
+| `MAP_INK`                                                           | `{ text, variant, halo }`, neutral colors for lines and words drawn on the map, the same in both modes as the map is.                                                                                                                                   |
+
+Your own layers that go over the terrain and under the sea take the style's `water` layer as their `beforeId`. The
+terrain is light everywhere and Vivid's sea is dark, so a shape in a color of its own needs a light edge round it to
+stand out from the sea.
 
 ## The wheel
 
@@ -247,7 +279,8 @@ const startCamera = fitCamera(bounds, width, height, 0.9, padding, projection)
 ### The halo
 
 0.6.0+. For `space.halo`, `MapSurface` draws a soft halo round a globe, under the map (over it on Android, with the
-globe cut out, faded out while the globe changes size and back once it's still): it shows only in the space round the globe, and its inner edge outlines the globe where land meets that
+globe cut out, faded out while the globe changes size and back once it's still). Through a `flight` it fades out where
+the globe was and back in where it lands (0.7.0+), as `camera` already holds the landing by then. It shows only in the space round the globe, and its inner edge outlines the globe where land meets that
 space. Without it the globe reads as a flat disk, and in light mode the Arctic's near-white land runs into the
 background. The map's text color is a good one (a soft shade in light mode, a faint glow in dark). It needs
 `react-native-svg` (an optional peer). `haloBox(camera, width, height)` is where it goes (null once the globe covers
@@ -258,10 +291,17 @@ glow (AtlasTastic's blue atmosphere on black space).
 ### Stars
 
 0.6.0+. For `space.stars`, `MapSurface` draws a field of stars in the space round a globe, the same every time
-(`starLayers(width, height)` on `@tastic/map/geo`: about 11 to every 128 points square from a seeded random, four
+(`starLayers(width, height, hole?)` on `@tastic/map/geo`, leaving out those that touch `hole`, 0.7.0+: about 11 to every 128 points square from a seeded random, four
 brightnesses, about a fifth of them blue, `STAR_COLORS`, each brightness one path). It sits still while the globe turns. Under the map on iOS and the web, where the map is clear outside the
 globe; on Android, where nothing shows through the map, over it with a hole cut at the globe (`over`), faded while the
 globe moves and gone once the globe fills the screen.
+
+### Space in an image
+
+0.7.0+. The stars and the halo are drawn beside the map, not in it, so an image from `captureRef` has neither.
+`<SpaceStill camera={camera} width={width} height={height} space={space} />` draws both still, clear over the globe:
+lay it over the image at the map's own size, with `space.color` behind the two, `camera` being where the map looked as
+the image was made. It draws nothing for a flat map or once the globe covers the screen.
 
 ## The glide
 

@@ -155,6 +155,41 @@ exported as components. Where the globe rests comes from `useRestingBox` in `Glo
 Android they're drawn over the map with the globe cut out (an SVG mask), since nothing shows through MapLibre
 Native's surface there, and the stars fade out while the globe moves. Tests: `stars.test.ts`.
 
+## The ground (2026-12-22, released in 0.7.0)
+
+AtlasTastic's map in color, brought here for How Big? (Jay: "I want to update HowBig? to use the globe, with the same
+map settings and everything"), so neither app has a copy of its own. `ground.ts`: `GROUNDS` (Vivid and Muted, Jay's
+names), `groundStyle`, `terrainSources`, `groundSpace`, `SPACE` and `MAP_INK`, all in the README (The ground).
+
+- **The terrain goes under the style's own water**, by way of a hidden slot under it (`TERRAIN_SLOT`), rather than
+  AtlasTastic's water drawn a second time over the picture. It needs a style source's layer to take a `beforeId` on
+  iOS and Android, which `placeStyleLayers` (`styleLayers.ts`) does; the web always could. The slot is there in Muted
+  too, and the terrain with it, hidden, so no mounted layer's place ever changes (Android).
+- **Ice, woods and parks move under the terrain** in Vivid: Positron draws them over its water, and the ice hid the
+  relief of Greenland and Antarctica.
+- **Borders** (`Ground.borders`, `withClearBorders`' second argument): Positron's 70% grey is 1.2:1 on the terrain's
+  greens and sands. Countries are 42% grey and states 56%: one grey for both made a web of Africa and Europe at a
+  continent's zoom.
+- **`SpaceStill`** is the space for an image of the map (How Big?'s Share), since the stars and the halo are drawn
+  beside the map. `starLayers` takes a `hole` for it.
+- **AtlasTastic's move onto it** is its own session's: its `GROUNDS.color` and `gray` are `vivid` and `muted` here, its
+  `groundStyle` (`boardStyle.ts`), `terrainParts` (`terrain.ts`) and `GameMap`'s `space` go, and its board's ground goes
+  under the style's `water` instead of its `water-over-terrain`. Its `missed` ink and `previewWater` stay its own.
+- Tests: `ground.test.ts`, `styleLayers.test.ts`, and the hole in `stars.test.ts`.
+- **The halo and the stars' hole fade through a flight** (`useRestingBox`'s `flying`, from `MapSurface`'s): `camera`
+  already holds the landing while MapLibre flies, so the halo jumped to the landing's size round a globe still small
+  (How Big?'s opening, and its rolls onto a whole globe). On every platform it now fades out where the globe was and in
+  where it lands. Seen on the web, not yet on Android; AtlasTastic's flights get it too when it takes this version.
+- **The camera's `stop` must be in its first animated props** (`MapSurface.tsx`, `flightStop`; found in How Big? on the
+  iOS simulator). About half a second after the camera settles, Reanimated hands the last value back to React: as a
+  plain prop only if it was a key of the animated props' first value, else inside `style`. A map made with a flight
+  already waiting (How Big?'s launch, when the style loads after the pair) had none, `{}`, so `StopCamera` got no `stop`
+  and the next React render sent the native camera one with no center, zoom or padding: the globe dropped by half the
+  difference of its paddings (31 points in How Big?) until the camera next moved, off the place the app draws over it and with the glow
+  thick above and hidden below. `flightStop` now starts as a jump to where the map starts, and is cleared at mount when
+  there's no flight. Proven by holding the style back 3 seconds and logging every stop the native camera took: the empty
+  one came as Settings opened before the change, and never after it. An app with no flights (AtlasTastic) always had it.
+
 ## Commands
 
 `npm run verify` runs lint, tests (Jest with the fleet's 70% coverage floor), the typecheck and the build. Try a change
@@ -170,7 +205,8 @@ published 0.1.0 by hand, added the repo (workflow `publish.yml`) as its trusted 
 publishes it. 0.2.0 (`onReady`), 0.3.0 (the globe, 2026-12-18), 0.4.0 (the style's own sources, 2026-12-19) and 0.5.0 (the globe on MapLibre Native's pre-release and the camera on the UI thread, 2026-12-20) went out that way. 0.6.0
 (2026-12-21, with How Big?'s move and the space and stars, above) is AtlasTastic's map in color too: `MapLayer` takes `raster` layers from a `styleSource`, and
 `onReady` fires for each new style, where it fired once in all. 0.6.1 (2026-12-22) is Android's fix for a new style,
-above.
+above. 0.7.0 (2026-12-22) is the ground, `SpaceStill` and the halo's fade through a flight, above; not tried on Android
+or a real phone when it went out.
 
 ## Working rules
 

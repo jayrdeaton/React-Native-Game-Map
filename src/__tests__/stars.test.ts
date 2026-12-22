@@ -34,4 +34,17 @@ describe('starLayers', () => {
     expect(inWholeCells.length).toBeGreaterThan(100)
     expect(inWholeCells.every((dot) => large.has(dot))).toBe(true)
   })
+
+  // Over a picture of the globe (SpaceStill), where a star on the disc would be one in front of it.
+  it('leaves out those on the globe, and only those, given its disc', () => {
+    const hole = { x: 201, y: 437, r: 150 }
+    const spots = (layers: ReturnType<typeof starLayers>) => layers.flatMap((layer) => dots(layer.d).map(([left, y, r]) => [left + r, y, r]))
+    const all = spots(starLayers(402, 874))
+    const around = spots(starLayers(402, 874, hole))
+    // The path's numbers are rounded to hundredths.
+    const clear = ([x, y, r]: number[]) => Math.hypot(x - hole.x, y - hole.y) - hole.r - r
+    expect(around.every((star) => clear(star) > -0.02)).toBe(true)
+    expect(around.length).toBeLessThan(all.length)
+    expect(around.length).toBeGreaterThanOrEqual(all.filter((star) => clear(star) > 0.02).length)
+  })
 })

@@ -43,8 +43,9 @@ export type MapSource = SourceBase &
     | {
         // Layers drawn from one of the style's own sources (its vector tiles, by the style's name for it), not from data
         // of the app's: a part taken out of the style and drawn back as the app lists it (styleLayersOf), so it comes
-        // and goes without the style being loaded again. Drawn over the style and under the app's other layers, and only
-        // while the style has that source (a blank style offline has none).
+        // and goes without the style being loaded again. Drawn over the style and under the app's other layers, or under a
+        // layer of the style's own with a `beforeId`, and only while the style has that source (a blank style offline has
+        // none).
         styleSource: string
         data?: never
         animatedData?: never

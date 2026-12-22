@@ -94,18 +94,19 @@ const DARK_BORDER_COLORS: Record<string, string> = {
 }
 
 // The style with its state and province lines at every zoom, and Dark's borders as clear as Positron's (How Big?,
-// 2026-12-11: "why am I not seeing state lines?").
-export function withClearBorders(style: StyleSpecification): StyleSpecification {
+// 2026-12-11: "why am I not seeing state lines?"). With `colors`, the borders are drawn in them instead: a ground's own
+// (GROUNDS' `borders`), dark enough for its terrain.
+export type BorderColors = { country: string; state: string }
+
+export function withClearBorders(style: StyleSpecification, colors?: BorderColors): StyleSpecification {
   return {
     ...style,
     layers: style.layers.map((layer) => {
-      if (STATE_LINE_LAYERS.has(layer.id)) {
-        const { minzoom: _minzoom, ...rest } = layer
-        return rest as LayerSpecification
-      }
-      const color = DARK_BORDER_COLORS[layer.id]
-      if (color && layer.type === 'line') return { ...layer, paint: { ...layer.paint, 'line-color': color } }
-      return layer
+      const color = colors && sourceLayerOf(layer) === 'boundary' ? (STATE_LINE_LAYERS.has(layer.id) ? colors.state : colors.country) : DARK_BORDER_COLORS[layer.id]
+      const drawn = color && layer.type === 'line' ? { ...layer, paint: { ...layer.paint, 'line-color': color } } : layer
+      if (!STATE_LINE_LAYERS.has(layer.id)) return drawn
+      const { minzoom: _minzoom, ...rest } = drawn
+      return rest as LayerSpecification
     })
   }
 }
