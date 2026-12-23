@@ -165,6 +165,14 @@ names), `groundStyle`, `terrainSources`, `groundSpace`, `SPACE` and `MAP_INK`, a
   AtlasTastic's water drawn a second time over the picture. It needs a style source's layer to take a `beforeId` on
   iOS and Android, which `placeStyleLayers` (`styleLayers.ts`) does; the web always could. The slot is there in Muted
   too, and the terrain with it, hidden, so no mounted layer's place ever changes (Android).
+- **The open sea under the water** (2026-12-23, `openSea.ts`; Jay, on AtlasTastic's globe: "a bit of a flicker in the
+  globe when choosing a game"): as MapLibre Native goes from one level of the style's tiles to the next, the water has
+  been missing from part of the globe for a frame or two, and the terrain picture's white sea showed there. `groundStyle`
+  puts a layer in the water's own color between the terrain's slot and the water, in both grounds: 2,049 boxes at least a
+  quarter of a degree from any land (`src/data/open-sea.json`, made by `node scripts/build-open-sea.mjs` from How Big?'s
+  countries, not a `package.json` script), one tile at every zoom, so it has no level to change. The boxes meet and never
+  overlap: MapLibre cuts out what two shapes in one feature share, which drew white lines across the sea in a first try.
+  A strip along every coast can still go white for that frame. Tests: `openSea.test.ts`, `ground.test.ts`.
 - **Ice, woods and parks move under the terrain** in Vivid: Positron draws them over its water, and the ice hid the
   relief of Greenland and Antarctica.
 - **Borders** (`Ground.borders`, `withClearBorders`' second argument): Positron's 70% grey is 1.2:1 on the terrain's
@@ -206,7 +214,8 @@ publishes it. 0.2.0 (`onReady`), 0.3.0 (the globe, 2026-12-18), 0.4.0 (the style
 (2026-12-21, with How Big?'s move and the space and stars, above) is AtlasTastic's map in color too: `MapLayer` takes `raster` layers from a `styleSource`, and
 `onReady` fires for each new style, where it fired once in all. 0.6.1 (2026-12-22) is Android's fix for a new style,
 above. 0.7.0 (2026-12-22) is the ground, `SpaceStill` and the halo's fade through a flight, above; not tried on Android
-or a real phone when it went out.
+or a real phone when it went out. 0.7.1 (2026-12-23) is the open sea under the water, above, seen on the iOS
+simulator only when it went out.
 
 ## Working rules
 

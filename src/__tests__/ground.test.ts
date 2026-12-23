@@ -1,6 +1,7 @@
 import type { StyleSpecification } from '@maplibre/maplibre-react-native'
 
 import { GROUNDS, groundSpace, groundStyle, MAP_INK, SPACE, TERRAIN_SLOT, terrainSources } from '../ground'
+import { OPEN_SEA } from '../openSea'
 import { fallbackStyle, withClearBorders, withLayerSlot } from '../useMapStyle'
 
 // Positron cut down to a layer of each kind the ground paints, in its own order: the ice and the woods over the water.
@@ -49,13 +50,13 @@ describe('groundStyle', () => {
   })
 
   it('puts what grows on the land under the terrain and the water, in color', () => {
-    expect(ids(groundStyle(style, vivid))).toEqual(['background', 'park', 'landcover_glacier', 'landcover_wood', 'landuse_park', TERRAIN_SLOT, 'water', 'waterway', 'boundary_3', 'water_name_point_label', 'label_city'])
+    expect(ids(groundStyle(style, vivid))).toEqual(['background', 'park', 'landcover_glacier', 'landcover_wood', 'landuse_park', TERRAIN_SLOT, OPEN_SEA, 'water', 'waterway', 'boundary_3', 'water_name_point_label', 'label_city'])
   })
 
-  it('changes nothing in Muted but the hidden slot under the water', () => {
+  it('changes nothing in Muted but the hidden slot and the open sea under the water', () => {
     const quiet = groundStyle(style, muted)
-    expect(quiet.layers.filter((each) => each.id !== TERRAIN_SLOT)).toEqual(style.layers)
-    expect(ids(quiet).indexOf(TERRAIN_SLOT)).toBe(ids(quiet).indexOf('water') - 1)
+    expect(quiet.layers.filter((each) => each.id !== TERRAIN_SLOT && each.id !== OPEN_SEA)).toEqual(style.layers)
+    expect(ids(quiet).slice(ids(quiet).indexOf(TERRAIN_SLOT), ids(quiet).indexOf('water') + 1)).toEqual([TERRAIN_SLOT, OPEN_SEA, 'water'])
     expect(quiet.layers.find((each) => each.id === TERRAIN_SLOT)?.layout).toEqual({ visibility: 'none' })
   })
 

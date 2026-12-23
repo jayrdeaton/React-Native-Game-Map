@@ -2,6 +2,7 @@ import type { LayerSpecification, StyleSpecification } from '@maplibre/maplibre-
 import type { SharedValue } from 'react-native-reanimated'
 
 import type { MapLayer, MapSource, MapSpace } from './mapSources'
+import { OPEN_SEA, openSeaLayer, openSeaSource } from './openSea'
 import type { BorderColors } from './useMapStyle'
 
 // The ground: what the map under everything is painted in, so every app on it looks the same (AtlasTastic, 2026-12-21
@@ -90,19 +91,21 @@ function painted(layer: StyleLayer, ground: Ground): StyleLayer | null {
 // The style painted in a ground's colors: OpenFreeMap's own layers, so the coasts, lakes and rivers are drawn as before,
 // with a hidden layer under its water for the terrain to go under (TERRAIN_SLOT). In color its ice, woods and parks go
 // under that too, so the terrain is drawn over them (Positron has them over the water, and the ice hid the relief of
-// Greenland and Antarctica). In Muted nothing else changes. A style with no sources (the blank one offline) is handed
-// back as it is: it has no land to paint.
+// Greenland and Antarctica). Between the slot and the water goes the open sea (openSea.ts), in the water's own color and
+// so never seen. In Muted nothing else changes. A style with no sources (the blank one offline) is handed back as it is:
+// it has no land to paint.
 export function groundStyle(style: StyleSpecification, ground: Ground): StyleSpecification {
   if (Object.keys(style.sources).length === 0) return style
   const layers = style.layers.flatMap((layer) => painted(layer, ground) ?? [])
   const water = layers.findIndex(isWater)
   if (water < 0) return { ...style, layers }
-  const slot: LayerSpecification = { id: TERRAIN_SLOT, type: 'background', layout: { visibility: 'none' } }
+  const under: LayerSpecification[] = [{ id: TERRAIN_SLOT, type: 'background', layout: { visibility: 'none' } }, openSeaLayer(ground.water)]
+  const sources = { ...style.sources, [OPEN_SEA]: openSeaSource() }
   const before = layers.slice(0, water)
   const after = layers.slice(water)
-  if (!ground.cover) return { ...style, layers: [...before, slot, ...after] }
+  if (!ground.cover) return { ...style, sources, layers: [...before, ...under, ...after] }
   const onLand = (layer: StyleLayer) => LAND_PARTS.has(sourceLayerOf(layer) ?? '') && layer.type !== 'symbol'
-  return { ...style, layers: [...before, ...after.filter(onLand), slot, ...after.filter((layer) => !onLand(layer))] }
+  return { ...style, sources, layers: [...before, ...after.filter(onLand), ...under, ...after.filter((layer) => !onLand(layer))] }
 }
 
 // The terrain's strength over the ground's land: full, and a little livelier than Natural Earth draws it (AtlasTastic;
