@@ -3,4 +3,5 @@
 // MapSurface.web.tsx and useWheel.web.ts aren't built: Metro reads src/ (the "react-native" and "browser" conditions,
 // and "node" for the root entry, which is all Expo's server render of a web page matches) and picks them on the web.
 // Built, the root entry would hand the server render the native map, which MapLibre Native can't load there.
-module.exports = require('@infinitetoken/tsconfig/tsup/lib')(['src/index.ts', 'src/geo/index.ts'])
+// The sea floor's file (assets/sea-floor.db) is left for the app's bundler to take in.
+module.exports = require('@infinitetoken/tsconfig/tsup/lib')(['src/index.ts', 'src/geo/index.ts'], { external: [/\.db$/] })

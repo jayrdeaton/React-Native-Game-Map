@@ -72,10 +72,11 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   useEffect(() => {
     let cancelled = false
     let created: MapLibreMap | null = null
-    import('maplibre-gl').then((maplibre) => {
+    Promise.all([import('maplibre-gl'), import('./readPMTiles.web')]).then(([maplibre, { readPMTiles }]) => {
       const container = containerRef.current as unknown as HTMLElement | null
       if (cancelled || !container) return
       maplibre.setWorkerUrl(WORKER_URL)
+      maplibre.addProtocol('pmtiles', readPMTiles)
       const { mapStyle: style, view } = start.current
       // The globe is maplibre-gl's vertical perspective throughout: its 'globe' turns into Web Mercator from zoom 11 to
       // 12, which the camera math (globe.ts) doesn't follow. Its zoom isn't the camera's (mapLibreZoom), and its least

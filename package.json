@@ -53,6 +53,7 @@
     "copy-maplibre-worker": "bin/copy-maplibre-worker.mjs"
   },
   "files": [
+    "assets",
     "bin",
     "dist",
     "src",
@@ -78,6 +79,7 @@
   "prettier": "@infinitetoken/eslint-config/prettier",
   "dependencies": {
     "@types/polylabel": "^2.0.0",
+    "pmtiles": "^4.5.0",
     "polylabel": "^2.1.0"
   },
   "devDependencies": {
@@ -91,6 +93,8 @@
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-native": "^5.0.0",
+    "expo-asset": "~58.0.21",
+    "expo-file-system": "~58.0.18",
     "jest": "^30.5.2",
     "maplibre-gl": "^6.23.1",
     "prettier": "^3.10.2",
@@ -105,6 +109,8 @@
   },
   "peerDependencies": {
     "@maplibre/maplibre-react-native": ">=11.0.0",
+    "expo-asset": ">=12.0.0",
+    "expo-file-system": ">=19.0.0",
     "maplibre-gl": ">=6.0.0",
     "react": ">=19.0.0",
     "react-native": ">=0.80.0",
@@ -114,6 +120,12 @@
   },
   "peerDependenciesMeta": {
     "@maplibre/maplibre-react-native": {
+      "optional": true
+    },
+    "expo-asset": {
+      "optional": true
+    },
+    "expo-file-system": {
       "optional": true
     },
     "maplibre-gl": {

@@ -155,6 +155,12 @@ exported as components. Where the globe rests comes from `useRestingBox` in `Glo
 Android they're drawn over the map with the globe cut out (an SVG mask), since nothing shows through MapLibre
 Native's surface there, and the stars fade out while the globe moves. Tests: `stars.test.ts`.
 
+**The dark ring round the globe on Android** (Jay, 2026-12-23, on a picture of AtlasTastic's Home on the emulator): MapLibre
+Native draws the globe's edge a pixel or two short of its rim there, unsmoothed, and the halo over the map started right at
+the rim, so black space showed between them, one or two pixels nearly all the way round. `HALO_RING_STOPS` comes in from 98.6% to 99.4% of the globe's radius now. iOS
+and the web draw the halo under the map, solid behind the globe, so they never had it. Seen gone on
+the emulator (2026-12-23). Test: `halo.test.ts`.
+
 ## The ground (2026-12-22, released in 0.7.0)
 
 AtlasTastic's map in color, brought here for How Big? (Jay: "I want to update HowBig? to use the globe, with the same
@@ -165,10 +171,33 @@ names), `groundStyle`, `terrainSources`, `groundSpace`, `SPACE` and `MAP_INK`, a
   AtlasTastic's water drawn a second time over the picture. It needs a style source's layer to take a `beforeId` on
   iOS and Android, which `placeStyleLayers` (`styleLayers.ts`) does; the web always could. The slot is there in Muted
   too, and the terrain with it, hidden, so no mounted layer's place ever changes (Android).
-- **The open sea under the water** (2026-12-23, `openSea.ts`; Jay, on AtlasTastic's globe: "a bit of a flicker in the
+- **The sea floor** (2026-12-23, for 0.8.0, `seaFloor.ts`, `useSeaFloor.ts`; Jay: "I wonder if the oceans should get some
+  texture instead of all the same blue", then "The stronger one" of two mock-ups):
+  - **The picture** is `assets/sea-floor.db` (1 MB), 85 tiles of 512 points to zoom 3 in one PMTiles archive, painted in
+    Vivid's own blues from NOAA's ETOPO1 depths (public domain) by `scripts/build-sea-floor.py` (its header has how to run
+    it; it takes about 5 seconds with its depths cached). It's clear over the land and at the coasts.
+  - **Built in, not a server's:** MapLibre Native reads a `pmtiles://file://` url by itself (also at a path with a space in
+    it, where expo-updates keeps an update's files on iOS), and the web through the `pmtiles` package (`readPMTiles.web.ts`,
+    which fetches the whole file once). It's named `.db` since Metro and Jest take that ending as an asset in every Expo app;
+    `.pmtiles` would need setting up in each.
+  - **The water under it is the coasts' light blue** (`Ground.shallows`, which the script checks against its own ramp), so
+    the two meet with no seam, and the rivers are too. From zoom 5.5 to 8 the picture fades out and the water goes to the
+    plain deep blue.
+  - **The open sea** (below) moved from under the water to over it, in the deep blue, so that a sea floor still on its way
+    leaves a deep sea and not a light one. It's gone by zoom 5.5, before its boxes could show.
+  - **What went wrong first:** a starburst at the pole (the globe's cap is the last row of the map's tiles, at 85 degrees,
+    stretched: the depths level out above 82), and faint seams between tiles zoomed in (WebP at quality 62; 85 now).
+  - **Android's copy is in the app's own files** (`tastic-map/sea-floor-<hash>.db`, `expo-file-system`), not the cache
+    `expo-asset` copies it to: the system may empty that while the app runs, and MapLibre opens the file again for each new
+    style. With it gone, Muted back to Vivid left the sea plain and the coasts in squares (the emulator, 2026-12-23, its
+    cache emptied to make room for an install).
+  - Seen on the iOS simulator (the globe and Flat, Vivid and Muted, a flight round 12 places with no flash) and on the web.
+    And on an Android emulator, in AtlasTastic (2026-12-23): both maps, both grounds and back, with the cache emptied.
+    Tests: `seaFloor.test.ts`, `useSeaFloor.test.ts`.
+- **The open sea over the water** (under it until 0.8.0; 2026-12-23, `openSea.ts`; Jay, on AtlasTastic's globe: "a bit of a flicker in the
   globe when choosing a game"): as MapLibre Native goes from one level of the style's tiles to the next, the water has
   been missing from part of the globe for a frame or two, and the terrain picture's white sea showed there. `groundStyle`
-  puts a layer in the water's own color between the terrain's slot and the water, in both grounds: 2,049 boxes at least a
+  puts a layer in the deep sea's color over the terrain, in both grounds: 2,049 boxes at least a
   quarter of a degree from any land (`src/data/open-sea.json`, made by `node scripts/build-open-sea.mjs` from How Big?'s
   countries, not a `package.json` script), one tile at every zoom, so it has no level to change. The boxes meet and never
   overlap: MapLibre cuts out what two shapes in one feature share, which drew white lines across the sea in a first try.
@@ -215,7 +244,9 @@ publishes it. 0.2.0 (`onReady`), 0.3.0 (the globe, 2026-12-18), 0.4.0 (the style
 `onReady` fires for each new style, where it fired once in all. 0.6.1 (2026-12-22) is Android's fix for a new style,
 above. 0.7.0 (2026-12-22) is the ground, `SpaceStill` and the halo's fade through a flight, above; not tried on Android
 or a real phone when it went out. 0.7.1 (2026-12-23) is the open sea under the water, above, seen on the iOS
-simulator only when it went out.
+simulator only when it went out. 0.8.0 (2026-12-23) is the sea floor, `useSeaFloor` and the halo's start just inside the
+globe's edge (no dark ring on Android), above, seen on the iOS simulator, an Android emulator and the web when it went
+out, not on a real phone.
 
 ## Working rules
 

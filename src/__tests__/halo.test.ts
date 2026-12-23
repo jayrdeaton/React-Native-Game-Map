@@ -1,5 +1,5 @@
 import { globeRimRadius } from '../geo/globe'
-import { HALO_REACH, haloBox } from '../geo/halo'
+import { HALO_REACH, HALO_RING_STOPS, HALO_STOPS, haloBox } from '../geo/halo'
 import type { MapCamera } from '../geo/mercator'
 
 const WIDTH = 402
@@ -36,5 +36,22 @@ describe('the halo round the globe', () => {
     const rim = globeRimRadius(2.4, HEIGHT)
     expect(rim).toBeLessThan(Math.hypot(WIDTH / 2, HEIGHT / 2 + 300))
     expect(haloBox(camera, WIDTH, HEIGHT)).not.toBeNull()
+  })
+
+  // Android draws the globe a pixel or two short of its rim: from a phone's smallest globe up, the halo covers that.
+  it('starts a little inside the rim over the map, and clear further in, so no bare space rings the globe', () => {
+    const rim = 1 / (1 + HALO_REACH)
+    const strength = (at: number) => {
+      const next = HALO_RING_STOPS.findIndex(([offset]) => offset >= at)
+      const [from, low] = HALO_RING_STOPS[next - 1]
+      const [to, high] = HALO_RING_STOPS[next]
+      return low + ((high - low) * (at - from)) / (to - from)
+    }
+    const smallest = 120
+    expect(strength(rim * (1 - 0.7 / smallest))).toBeCloseTo(HALO_STOPS[0][1])
+    expect(strength(rim * (1 - 2 / smallest))).toBe(0)
+    expect(HALO_RING_STOPS.slice(3)).toEqual(HALO_STOPS.slice(1))
+    const offsets = HALO_RING_STOPS.map(([offset]) => offset)
+    expect(offsets).toEqual([...offsets].sort((a, b) => a - b))
   })
 })

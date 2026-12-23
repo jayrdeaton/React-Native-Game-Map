@@ -11,13 +11,18 @@ Part of the `@tastic` game packages; the map under AtlasTastic, taken from How B
 ## Install
 
 ```bash
-npm install @tastic/map @maplibre/maplibre-react-native maplibre-gl
+npm install @tastic/map @maplibre/maplibre-react-native maplibre-gl expo-asset expo-file-system
 ```
 
 On iOS and Android the map is MapLibre Native (`@maplibre/maplibre-react-native`, a native module with a config plugin
 for `app.json`); on the web it's `maplibre-gl`. Both also need `react`, `react-native`, `react-native-reanimated` and
 `react-native-worklets`. A globe's halo and stars (`MapSurface`'s `space`) need `react-native-svg`. The `./geo` entry
 needs none of them.
+
+`expo-asset` (0.8.0+) finds the sea floor's file (`useSeaFloor`, The ground). The file comes with this package and goes into
+your app by itself: it ends in `.db`, which Expo's Metro and Jest presets take as an asset. On Android `expo-file-system`
+(0.8.0+) keeps a copy of it in the app's own files (`tastic-map/`), since `expo-asset`'s is in the cache, which the
+system may empty while the app runs.
 
 maplibre-gl loads a web worker from a URL of its own, which Metro doesn't bundle. Copy it into your app's `public/`
 folder on every install, and add `public/maplibre-gl-worker.mjs` to `.gitignore`:
@@ -198,14 +203,15 @@ const sources = useMemo(() => [...(showBorders ? borders : []), ...mine], [showB
 
 ## The ground
 
-0.7.0+. The map's colors, so apps on it look the same: a deep blue sea and green land with its shaded terrain, or
-OpenFreeMap's own greys, in black space with stars. Both are painted on Positron, whatever the app's own light or dark
+0.7.0+. The map's colors, so apps on it look the same: a deep blue sea with its floor (0.8.0+) and green land with its
+shaded terrain, or OpenFreeMap's own greys, in black space with stars. Both are painted on Positron, whatever the app's own light or dark
 mode, so the map always looks the same.
 
 ```tsx
 const ground = GROUNDS[name] // 'vivid' or 'muted' (GroundName)
 const full = useMapStyle(false, ground.land)
-const style = useMemo(() => full && withClearBorders(groundStyle(full, ground), ground.borders), [full, ground])
+const seaFloor = useSeaFloor() // undefined for a moment the first time: wait for it, so the map isn't styled twice
+const style = useMemo(() => (full && seaFloor !== undefined ? withClearBorders(groundStyle(full, ground, seaFloor), ground.borders) : null), [full, ground, seaFloor])
 const [drawn, setDrawn] = useState<StyleSpecification | null>(null)
 const terrain = useMemo(() => (style ? terrainSources(style, ground, drawn === style) : []), [style, ground, drawn])
 const sources = useMemo(() => [...terrain, ...mine], [terrain, mine])
@@ -213,17 +219,19 @@ const space = useMemo(() => groundSpace(ground), [ground])
 // <MapSurface mapStyle={style} sources={sources} space={space} onReady={() => setDrawn(style)} ... />
 ```
 
-| Export                                                              |                                                                                                                                                                                                                                                                                                                |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GROUNDS`                                                           | The two grounds, `vivid` and `muted` (`GroundName`), each a `Ground`: `land` and `water`, `cover` (ice, woods, parks and the water's names, vivid's alone), `borders` (for `withClearBorders`, vivid's alone) and `glow` (`{ color, strength }`).                                                              |
-| `groundStyle(style, ground)`                                        | Positron painted in the ground's colors, with a hidden layer, `TERRAIN_SLOT`, under its water for the terrain to go under, and over that the open sea in the water's own color, so the terrain's white sea doesn't flash there while the water changes tiles. The blank style offline is handed back as it is. |
-| `terrainSources(style, ground, ready)`                              | Natural Earth's shaded relief (public domain, served by OpenFreeMap) for `sources`, under the style's water. Unseen until `ready`, so the globe never has a white sea while its water is fetched. Hidden in Muted. None on a style without the picture.                                                        |
-| `TERRAIN_FADE_FROM_ZOOM`, `TERRAIN_FADE_TO_ZOOM`, `TERRAIN_FADE_MS` | The relief has no detail past zoom 5, so it fades into the land from 5.5 to 8; and how long it takes to come in once `ready`.                                                                                                                                                                                  |
-| `groundSpace(ground, haloShown?)`                                   | `MapSurface`'s `space`: `SPACE` (black) with stars and the ground's glow, a thin blue one in Vivid and a soft grey one in Muted.                                                                                                                                                                               |
-| `MAP_INK`                                                           | `{ text, variant, halo }`, neutral colors for lines and words drawn on the map, the same in both modes as the map is.                                                                                                                                                                                          |
+| Export                                                                                 |                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GROUNDS`                                                                              | The two grounds, `vivid` and `muted` (`GroundName`), each a `Ground`: `land` and `water`, `shallows` (the light blue of the coasts and lakes over a sea floor, vivid's alone, 0.8.0+), `cover` (ice, woods, parks and the water's names, vivid's alone), `borders` (for `withClearBorders`, vivid's alone) and `glow` (`{ color, strength }`).                                                        |
+| `groundStyle(style, ground, seaFloor?)`                                                | Positron painted in the ground's colors, with a hidden layer, `TERRAIN_SLOT`, under its water for the terrain to go under. Right over the water go the open sea in the deep sea's color, so the terrain's white sea doesn't flash there while the water changes tiles, and with `seaFloor` (0.8.0+, `useSeaFloor`'s) the sea floor, hidden in Muted. The blank style offline is handed back as it is. |
+| `useSeaFloor()`                                                                        | 0.8.0+. The sea floor for `groundStyle`: the shelves along the coasts light, the deep basins and trenches dark, the ridges and seamounts shaded. A picture that comes with the package (about 1 MB, nothing fetched from another server), so it's a url, `undefined` while it's being found and `null` if it can't be read, when the sea is plain.                                                    |
+| `SEA_FLOOR`, `SEA_FLOOR_FADE_FROM_ZOOM`, `SEA_FLOOR_FADE_TO_ZOOM`, `seaFloorUrl(file)` | 0.8.0+. Its layer's id; the zooms it fades into plain deep blue over, 5.5 to 8, as the terrain does; and the url MapLibre reads such a file by, for a map drawn outside React (a script).                                                                                                                                                                                                             |
+| `terrainSources(style, ground, ready)`                                                 | Natural Earth's shaded relief (public domain, served by OpenFreeMap) for `sources`, under the style's water. Unseen until `ready`, so the globe never has a white sea while its water is fetched. Hidden in Muted. None on a style without the picture.                                                                                                                                               |
+| `TERRAIN_FADE_FROM_ZOOM`, `TERRAIN_FADE_TO_ZOOM`, `TERRAIN_FADE_MS`                    | The relief has no detail past zoom 5, so it fades into the land from 5.5 to 8; and how long it takes to come in once `ready`.                                                                                                                                                                                                                                                                         |
+| `groundSpace(ground, haloShown?)`                                                      | `MapSurface`'s `space`: `SPACE` (black) with stars and the ground's glow, a thin blue one in Vivid and a soft grey one in Muted.                                                                                                                                                                                                                                                                      |
+| `MAP_INK`                                                                              | `{ text, variant, halo }`, neutral colors for lines and words drawn on the map, the same in both modes as the map is.                                                                                                                                                                                                                                                                                 |
 
 Your own layers that go over the terrain and under the sea take the style's `water` layer as their `beforeId`. The
-terrain is light everywhere and Vivid's sea is dark, so a shape in a color of its own needs a light edge round it to
+terrain is light everywhere and Vivid's sea is dark but for its coasts, so a shape in a color of its own needs a light edge round it to
 stand out from the sea.
 
 ## The wheel
@@ -251,7 +259,9 @@ patch it (`patches/@maplibre+maplibre-react-native+11.5.2.patch`, patch-package,
 `android/build`, `ios/build` and `.cxx`). The same patch gives `Map` a `spaceColor` prop, which `MapSurface` sets from
 `space.color` on Android: the map's GL surface gets an alpha config, is made translucent and drawn as a media overlay,
 and a small `MLRNSpaceView` surface under it shows the space's color. Without it the space round a globe is black on
-Android, whatever is behind the map. On a released MapLibre Native,
+Android, whatever is behind the map. It also has the map view keep its sources in a `LinkedHashMap`: Android puts them back
+after every new style in the order that map gives, and a plain `HashMap` has none, so going from one ground to the other
+could leave the names under the shapes. On a released MapLibre Native,
 a globe camera is drawn flat while the math puts things on a sphere, so give the phones flat cameras there:
 
 ```tsx
@@ -279,7 +289,7 @@ const startCamera = fitCamera(bounds, width, height, 0.9, padding, projection)
 ### The halo
 
 0.6.0+. For `space.halo`, `MapSurface` draws a soft halo round a globe, under the map (over it on Android, with the
-globe cut out, faded out while the globe changes size and back once it's still). Through a `flight` it fades out where
+globe cut out, starting just inside its edge, faded out while the globe changes size and back once it's still). Through a `flight` it fades out where
 the globe was and back in where it lands (0.7.0+), as `camera` already holds the landing by then. It shows only in the space round the globe, and its inner edge outlines the globe where land meets that
 space. Without it the globe reads as a flat disk, and in light mode the Arctic's near-white land runs into the
 background. The map's text color is a good one (a soft shade in light mode, a faint glow in dark). It needs

@@ -19,8 +19,12 @@ const FADE: readonly (readonly [number, number])[] = [
 // fading out over its reach.
 const INNER = 1 / (1 + HALO_REACH)
 export const HALO_STOPS: readonly (readonly [number, number])[] = [[0, FADE[0][1]], ...FADE.map(([at, opacity]) => [INNER + (1 - INNER) * at, opacity] as const)]
-// The same, clear inside the rim: for a halo drawn over the map.
-export const HALO_RING_STOPS: readonly (readonly [number, number])[] = [[0, 0], [INNER, 0], ...HALO_STOPS.slice(1)]
+// The same, clear inside the rim: for a halo drawn over the map. It comes in just inside the rim rather than at it, from
+// these shares of the globe's radius: Android draws the globe's edge a pixel or two short of where it is, with nothing to
+// smooth it, and the bare space between was a dark ring round the globe (Jay, 2026-12-23).
+const CLEAR_TO = 0.986
+const FULL_FROM = 0.994
+export const HALO_RING_STOPS: readonly (readonly [number, number])[] = [[0, 0], [INNER * CLEAR_TO, 0], [INNER * FULL_FROM, FADE[0][1]], ...HALO_STOPS.slice(1)]
 
 export type HaloBox = { x: number; y: number; size: number }
 
