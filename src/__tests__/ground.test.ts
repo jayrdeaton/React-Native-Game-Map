@@ -2,6 +2,7 @@ import type { StyleSpecification } from '@maplibre/maplibre-react-native'
 
 import { GROUNDS, groundSpace, groundStyle, MAP_INK, SPACE, TERRAIN_SLOT, terrainSources } from '../ground'
 import { OPEN_SEA } from '../openSea'
+import { POLE_CAP, POLE_ICE, poleIceSource } from '../poleIce'
 import { fallbackStyle, withClearBorders, withLayerSlot } from '../useMapStyle'
 
 // Positron cut down to a layer of each kind the ground paints, in its own order: the ice and the woods over the water.
@@ -50,14 +51,27 @@ describe('groundStyle', () => {
   })
 
   it('puts what grows on the land under the terrain and the water, in color', () => {
-    expect(ids(groundStyle(style, vivid))).toEqual(['background', 'park', 'landcover_glacier', 'landcover_wood', 'landuse_park', TERRAIN_SLOT, 'water', OPEN_SEA, 'waterway', 'boundary_3', 'water_name_point_label', 'label_city'])
+    expect(ids(groundStyle(style, vivid))).toEqual(['background', 'park', 'landcover_glacier', 'landcover_wood', 'landuse_park', TERRAIN_SLOT, POLE_ICE, 'water', OPEN_SEA, POLE_CAP, 'waterway', 'boundary_3', 'water_name_point_label', 'label_city'])
   })
 
-  it('changes nothing in Muted but the hidden slot under the water and the open sea over it', () => {
+  it("changes nothing in Muted but the hidden slot under the water, the open sea over it and the South Pole's ice", () => {
     const quiet = groundStyle(style, muted)
-    expect(quiet.layers.filter((each) => each.id !== TERRAIN_SLOT && each.id !== OPEN_SEA)).toEqual(style.layers)
-    expect(ids(quiet).slice(ids(quiet).indexOf(TERRAIN_SLOT), ids(quiet).indexOf(OPEN_SEA) + 1)).toEqual([TERRAIN_SLOT, 'water', OPEN_SEA])
+    expect(quiet.layers.filter((each) => ![TERRAIN_SLOT, OPEN_SEA, POLE_ICE, POLE_CAP].includes(each.id))).toEqual(style.layers)
+    expect(ids(quiet).slice(ids(quiet).indexOf(TERRAIN_SLOT), ids(quiet).indexOf(POLE_CAP) + 1)).toEqual([TERRAIN_SLOT, POLE_ICE, 'water', OPEN_SEA, POLE_CAP])
     expect(quiet.layers.find((each) => each.id === TERRAIN_SLOT)?.layout).toEqual({ visibility: 'none' })
+  })
+
+  it("fades the ice in toward the South Pole, all of it by the tiles' last row, and only its last strip over the water", () => {
+    const { features } = (poleIceSource() as unknown as { data: GeoJSON.FeatureCollection<GeoJSON.Polygon, { opacity: number; over: boolean }> }).data
+    const under = features.filter((each) => !each.properties.over)
+    const shares = under.map((_, last) => 1 - under.slice(0, last + 1).reduce((left, each) => left * (1 - each.properties.opacity), 1))
+    expect(shares.every((share, index) => index === 0 || share > shares[index - 1])).toBe(true)
+    expect(shares[0]).toBeLessThan(0.01)
+    expect(shares.at(-1)).toBeCloseTo(1)
+    const northOf = (each: (typeof features)[number]) => Math.max(...each.geometry.coordinates[0].map(([, lat]) => lat))
+    expect(features.filter((each) => each.properties.over).map((each) => each.properties.opacity)).toEqual([1])
+    expect(northOf(features.at(-1)!)).toBeLessThan(-84)
+    expect(northOf(features.at(-1)!)).toBeGreaterThan(-85.05)
   })
 
   // The relief's lightest and darkest land and its sands, as MapLibre draws them (sampled from its tiles at zoom 2).

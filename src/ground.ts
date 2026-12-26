@@ -3,6 +3,7 @@ import type { SharedValue } from 'react-native-reanimated'
 
 import type { MapLayer, MapSource, MapSpace } from './mapSources'
 import { OPEN_SEA, openSeaLayer, openSeaSource } from './openSea'
+import { POLE_ICE, poleCapLayer, poleIceLayer, poleIceSource } from './poleIce'
 import { SEA_FLOOR, SEA_FLOOR_FADE_FROM_ZOOM, SEA_FLOOR_FADE_TO_ZOOM, seaFloorLayer, seaFloorSource } from './seaFloor'
 import type { BorderColors } from './useMapStyle'
 
@@ -16,9 +17,10 @@ export type Ground = {
   // The sea at the coast and the lakes, where the ground has a sea floor (seaFloor.ts): the light blue of its shelves, which
   // the water is drawn in so that the two meet with no seam. The deep sea is `water`.
   shallows?: string
+  // `poleIce` is the terrain picture's own ice as it's drawn round the South Pole (poleIce.ts).
   // What else the style draws, in color: ice, woods and parks on the land, and the seas' and lakes' names, which
   // Positron has in a dark blue that a deep sea swallows. Without it (Muted) the style is left as OpenFreeMap has it.
-  cover?: { ice: string; wood: string; park: string; waterName: string; waterNameHalo: string }
+  cover?: { ice: string; poleIce: string; wood: string; park: string; waterName: string; waterNameHalo: string }
   // Borders that read on the terrain, for withClearBorders: Positron's 70% grey is lost on it (1.2:1 on its greens and
   // sands). State and province lines are lighter than the countries', which they'd crowd out at a continent's zoom.
   // None in Muted, where they're Positron's own.
@@ -32,7 +34,7 @@ export type GroundName = 'vivid' | 'muted'
 // The land is kept pale and the sea a deep ocean blue, so a shape in a color of its own at part strength stands apart
 // from both. Muted's land and water are Positron's own, given here for what an app draws beside or over them.
 export const GROUNDS: Record<GroundName, Ground> = {
-  vivid: { land: '#e4eed8', water: '#25689f', shallows: '#5996bb', cover: { ice: '#ffffff', wood: '#d3e3c4', park: '#d9e8ca', waterName: '#e3f0fb', waterNameHalo: '#1b4f7c' }, borders: { country: 'hsl(0,0%,42%)', state: 'hsl(0,0%,56%)' }, glow: { color: '#79c0ff', strength: 3.6 } },
+  vivid: { land: '#e4eed8', water: '#25689f', shallows: '#5996bb', cover: { ice: '#ffffff', poleIce: '#f8faff', wood: '#d3e3c4', park: '#d9e8ca', waterName: '#e3f0fb', waterNameHalo: '#1b4f7c' }, borders: { country: 'hsl(0,0%,42%)', state: 'hsl(0,0%,56%)' }, glow: { color: '#79c0ff', strength: 3.6 } },
   muted: { land: 'rgb(242,243,240)', water: 'rgb(194,200,202)', glow: { color: '#d0d4d6', strength: 2.4 } }
 }
 
@@ -103,7 +105,8 @@ function painted(layer: StyleLayer, ground: Ground, shallows?: string): StyleLay
 // with a hidden layer under its water for the terrain to go under (TERRAIN_SLOT). In color its ice, woods and parks go
 // under that too, so the terrain is drawn over them (Positron has them over the water, and the ice hid the relief of
 // Greenland and Antarctica). Right over the water go the open sea (openSea.ts), never seen for itself, and with `seaFloor`
-// (useSeaFloor's) the sea floor, hidden in Muted, where nothing else changes. A style with no sources (the blank one
+// (useSeaFloor's) the sea floor, hidden in Muted, where nothing else changes, then the last of the South Pole's ice, the rest of it under
+// the water (poleIce.ts). A style with no sources (the blank one
 // offline) is handed back as it is: it has no land to paint.
 export function groundStyle(style: StyleSpecification, ground: Ground, seaFloor?: string | null): StyleSpecification {
   if (Object.keys(style.sources).length === 0) return style
@@ -112,11 +115,12 @@ export function groundStyle(style: StyleSpecification, ground: Ground, seaFloor?
   const water = layers.findIndex(isWater)
   if (water < 0) return { ...style, layers }
   const slot: LayerSpecification = { id: TERRAIN_SLOT, type: 'background', layout: { visibility: 'none' } }
-  const over: LayerSpecification[] = [openSeaLayer(ground.water, shallows !== undefined), ...(seaFloor ? [seaFloorLayer(shallows !== undefined)] : [])]
-  const sources = { ...style.sources, [OPEN_SEA]: openSeaSource(), ...(seaFloor ? { [SEA_FLOOR]: seaFloorSource(seaFloor) } : {}) }
+  const poleIce = ground.cover?.poleIce ?? ground.land
+  const over: LayerSpecification[] = [openSeaLayer(ground.water, shallows !== undefined), ...(seaFloor ? [seaFloorLayer(shallows !== undefined)] : []), poleCapLayer(poleIce)]
+  const sources = { ...style.sources, [OPEN_SEA]: openSeaSource(), [POLE_ICE]: poleIceSource(), ...(seaFloor ? { [SEA_FLOOR]: seaFloorSource(seaFloor) } : {}) }
   const onLand = (layer: StyleLayer) => ground.cover !== undefined && LAND_PARTS.has(sourceLayerOf(layer) ?? '') && layer.type !== 'symbol'
   const after = layers.slice(water + 1)
-  return { ...style, sources, layers: [...layers.slice(0, water), ...after.filter(onLand), slot, layers[water], ...over, ...after.filter((layer) => !onLand(layer))] }
+  return { ...style, sources, layers: [...layers.slice(0, water), ...after.filter(onLand), slot, poleIceLayer(poleIce), layers[water], ...over, ...after.filter((layer) => !onLand(layer))] }
 }
 
 // The terrain's strength over the ground's land: full, and a little livelier than Natural Earth draws it (AtlasTastic;

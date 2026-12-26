@@ -105,6 +105,13 @@ cool", then "Yes, prototype it". The README's "The globe" has the API. What's be
   `patches/@maplibre+maplibre-react-native+11.5.2.patch`, the same Proxy its `GeoJSONSource` uses). Without the patch
   Reanimated can't find the view. `mapLibrePadding` (exported) is the padding both surfaces hand MapLibre for a globe
   camera's offset.
+- **The package ships the maplibre-react-native patch** (`patches/`, 2026-12-26; Jay, of the globe swelling near the
+  poles: "Thats in all the map apps, so it should be upstream"). AtlasTastic, How Big? and ShiftingBorders had the same
+  file each. An app applies it with `patch-package --patch-dir node_modules/@tastic/map/patches` and drops its own. Change
+  the patch here only; it's named for the maplibre-react-native version it patches, so a new one needs it made again.
+- **The poles on iOS** (in that patch, 2026-12-26): `mapLibreZoom` goes under 0 near a pole, and
+  `MLNAltitudeForZoomLevel` clamps its zoom to 0 (`Projection::getMetersPerPixelAtLatitude`), so the globe swelled there.
+  `altitudeFromZoom` in `MLRNMapView.m` doubles the height for each level under 0. The web and Android take the zoom as it is.
 - **`vertical-perspective` throughout**, not maplibre-gl's `globe`, which is that from zoom 0 to 11 and turns into Web
   Mercator from 11 to 12: the math (`src/geo/globe.ts`) follows one projection at every zoom. How it looks zoomed far
   in (up to `MAX_ZOOM` 16) wasn't checked.
@@ -186,7 +193,7 @@ names), `groundStyle`, `terrainSources`, `groundSpace`, `SPACE` and `MAP_INK`, a
   - **The open sea** (below) moved from under the water to over it, in the deep blue, so that a sea floor still on its way
     leaves a deep sea and not a light one. It's gone by zoom 5.5, before its boxes could show.
   - **What went wrong first:** a starburst at the pole (the globe's cap is the last row of the map's tiles, at 85 degrees,
-    stretched: the depths level out above 82), and faint seams between tiles zoomed in (WebP at quality 62; 85 now).
+    stretched: the depths level out toward it, from 78 since 2026-12-26: from 82 it was a smooth disc on the Arctic), and faint seams between tiles zoomed in (WebP at quality 62; 85 now).
   - **Android's copy is in the app's own files** (`tastic-map/sea-floor-<hash>.db`, `expo-file-system`), not the cache
     `expo-asset` copies it to: the system may empty that while the app runs, and MapLibre opens the file again for each new
     style. With it gone, Muted back to Vivid left the sea plain and the coasts in squares (the emulator, 2026-12-23, its
@@ -194,6 +201,13 @@ names), `groundStyle`, `terrainSources`, `groundSpace`, `SPACE` and `MAP_INK`, a
   - Seen on the iOS simulator (the globe and Flat, Vivid and Muted, a flight round 12 places with no flash) and on the web.
     And on an Android emulator, in AtlasTastic (2026-12-23): both maps, both grounds and back, with the cache emptied.
     Tests: `seaFloor.test.ts`, `useSeaFloor.test.ts`.
+- **The South Pole's ice** (2026-12-26, `poleIce.ts`; Jay: "Is there anything we can do to fix this seam?"): the globe's
+  cap is the tiles' last row, at 85 degrees, stretched to the pole, which drew a starburst of the terrain picture and a blue
+  wedge of the Ross Ice Shelf (water in the tiles). A picture there would be stretched the same way, so ice in one color
+  covers that row. A plain cap showed as a disc ("it doesnt match the surrounding texture"), so the texture fades into it
+  over 48 bands from 73 degrees south, under the water (`POLE_ICE`), with only the last strip over the water (`POLE_CAP`).
+  `cover.poleIce` is the relief's own ice as drawn there, not white. In both grounds. Seen in Vivid on the web and the iOS
+  simulator; not in Muted, nor on Android. Test: `ground.test.ts`.
 - **The open sea over the water** (under it until 0.8.0; 2026-12-23, `openSea.ts`; Jay, on AtlasTastic's globe: "a bit of a flicker in the
   globe when choosing a game"): as MapLibre Native goes from one level of the style's tiles to the next, the water has
   been missing from part of the globe for a frame or two, and the terrain picture's white sea showed there. `groundStyle`

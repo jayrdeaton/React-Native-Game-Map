@@ -1,0 +1,347 @@
+diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
+index b088909..7b2cf46 100644
+--- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
++++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
+@@ -3,6 +3,7 @@ package org.maplibre.reactnative.components.mapview
+ import android.annotation.SuppressLint
+ import android.content.Context
+ import android.graphics.BitmapFactory
++import android.graphics.PixelFormat
+ import android.graphics.PointF
+ import android.graphics.RectF
+ import android.os.Handler
+@@ -10,6 +11,7 @@ import android.os.Looper
+ import android.util.AttributeSet
+ import android.view.Gravity
+ import android.view.MotionEvent
++import android.view.SurfaceHolder
+ import android.view.View
+ import android.view.ViewGroup
+ import android.widget.FrameLayout
+@@ -37,6 +39,8 @@ import org.maplibre.android.maps.MapView
+ import org.maplibre.android.maps.OnMapReadyCallback
+ import org.maplibre.android.maps.Style
+ import org.maplibre.android.maps.Style.OnStyleLoaded
++import org.maplibre.android.maps.renderer.egl.EGLConfigChooser
++import org.maplibre.android.maps.renderer.surfaceview.MapLibreGLSurfaceView
+ import org.maplibre.android.maps.renderer.surfaceview.MapLibreSurfaceView
+ import org.maplibre.android.plugins.annotation.OnSymbolDragListener
+ import org.maplibre.android.plugins.annotation.Symbol
+@@ -371,7 +375,8 @@ open class MLRNMapView(
+         onResume()
+         getMapAsync(this)
+ 
+-        sources = HashMap()
++        // In the order they were added, which is the order they're put back in after a new style (addAllSourcesToMap).
++        sources = LinkedHashMap()
+         images = ArrayList()
+         pointAnnotations = HashMap()
+         children = ArrayList()
+@@ -393,6 +398,75 @@ open class MLRNMapView(
+         addOnDidFinishLoadingStyleListener(this)
+ 
+         installSurfaceViewDetachGuard()
++        repaintOnNewSurface()
++    }
++
++    /**
++     * Another screen over this one takes the map's surface away, and the one it gets back stays empty until something
++     * asks MapLibre for a frame. So each new surface asks for one.
++     */
++    private fun repaintOnNewSurface() {
++        val surfaceView =
++            (0 until childCount)
++                .map(::getChildAt)
++                .filterIsInstance<MapLibreSurfaceView>()
++                .firstOrNull() ?: return
++
++        surfaceView.holder.addCallback(
++            object : SurfaceHolder.Callback {
++                override fun surfaceCreated(holder: SurfaceHolder) = Unit
++
++                override fun surfaceChanged(
++                    holder: SurfaceHolder,
++                    format: Int,
++                    width: Int,
++                    height: Int,
++                ) {
++                    mapLibreMap?.triggerRepaint()
++                }
++
++                override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
++            },
++        )
++    }
++
++    private var space: MLRNSpaceView? = null
++
++    /**
++     * The color shown where the map draws nothing, round a globe. The map's own surface is black there, so the first
++     * time it's made clear, with a surface of the color under it. Called as the view is made, before its surface is.
++     */
++    fun setSpaceColor(color: Int): Boolean {
++        val shown = space ?: installSpace() ?: return false
++        shown.color = color
++        return true
++    }
++
++    private fun installSpace(): MLRNSpaceView? {
++        val map =
++            (0 until childCount)
++                .map(::getChildAt)
++                .filterIsInstance<MapLibreGLSurfaceView>()
++                .firstOrNull() ?: return null
++        if (map.holder.surface?.isValid == true) return null
++
++        try {
++            // The setter refuses once the renderer is set, though the config is only read as the surface comes.
++            MapLibreGLSurfaceView::class.java
++                .getDeclaredField("eglConfigChooser")
++                .apply { isAccessible = true }
++                .set(map, EGLConfigChooser(true))
++        } catch (e: Exception) {
++            Logger.e(LOG_TAG, "Failed to make the map's surface clear", e)
++            return null
++        }
++        map.holder.setFormat(PixelFormat.TRANSLUCENT)
++        map.setZOrderMediaOverlay(true)
++
++        return MLRNSpaceView(context).also {
++            space = it
++            addView(it, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
++        }
+     }
+ 
+     private fun installSurfaceViewDetachGuard() {
+diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapViewManager.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapViewManager.kt
+index 2179f0b..2735d9b 100644
+--- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapViewManager.kt
++++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapViewManager.kt
+@@ -87,6 +87,14 @@ open class MLRNMapViewManager(
+ 
+     //region React Props
+ 
++    // The map covers its own background, but for the space round a globe.
++    override fun setBackgroundColor(
++        view: MLRNMapView,
++        backgroundColor: Int,
++    ) {
++        if (!view.setSpaceColor(backgroundColor)) super.setBackgroundColor(view, backgroundColor)
++    }
++
+     @ReactProp(name = "mapStyle")
+     override fun setMapStyle(
+         mapView: MLRNMapView,
+diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNSpaceView.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNSpaceView.kt
+new file mode 100644
+index 0000000..cc60aa1
+--- /dev/null
++++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNSpaceView.kt
+@@ -0,0 +1,58 @@
++package org.maplibre.reactnative.components.mapview
++
++import android.content.Context
++import android.graphics.Color
++import android.view.SurfaceHolder
++import android.view.SurfaceView
++
++/**
++ * A plain color on a surface of its own, under a map whose surface is clear where it draws nothing (round a globe).
++ * The map's surface lies under the window with a hole cut for it, so nothing else in the window can show there. A few
++ * pixels, stretched over the map by the display.
++ */
++internal class MLRNSpaceView(
++    context: Context,
++) : SurfaceView(context),
++    SurfaceHolder.Callback {
++    var color: Int = Color.BLACK
++        set(value) {
++            if (field == value) return
++            field = value
++            paint()
++        }
++
++    private var ready = false
++
++    init {
++        holder.setFixedSize(SIZE, SIZE)
++        holder.addCallback(this)
++    }
++
++    override fun surfaceCreated(holder: SurfaceHolder) = Unit
++
++    override fun surfaceChanged(
++        holder: SurfaceHolder,
++        format: Int,
++        width: Int,
++        height: Int,
++    ) {
++        ready = true
++        paint()
++    }
++
++    override fun surfaceDestroyed(holder: SurfaceHolder) {
++        ready = false
++    }
++
++    private fun paint() {
++        if (!ready) return
++        val canvas = holder.lockCanvas() ?: return
++        canvas.drawColor(color or OPAQUE)
++        holder.unlockCanvasAndPost(canvas)
++    }
++
++    private companion object {
++        const val SIZE = 16
++        const val OPAQUE = 0xFF shl 24
++    }
++}
+diff --git a/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/camera/Camera.js b/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/camera/Camera.js
+index f852dab..3eb791a 100644
+--- a/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/camera/Camera.js
++++ b/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/camera/Camera.js
+@@ -79,6 +79,9 @@ const Camera = exports.Camera = /*#__PURE__*/(0, _react.memo)(({
+   };
+   (0, _react.useImperativeHandle)(ref, () => ({
+     setStop,
++    getAnimatableRef: () => nativeRef.current ? new Proxy(nativeRef.current, {
++      get: (target, prop) => prop === "_viewConfig" ? target.__viewConfig : target[prop]
++    }) : null,
+     jumpTo: ({
+       center,
+       ...options
+diff --git a/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/map/Map.js b/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/map/Map.js
+index 67fcdb2..2e5ca4f 100644
+--- a/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/map/Map.js
++++ b/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/map/Map.js
+@@ -90,12 +90,13 @@ const Map = exports.Map = /*#__PURE__*/(0, _react.memo)(({
+     const {
+       mapStyle,
+       light,
++      spaceColor,
+       ...otherProps
+     } = props;
+     return {
+       ...otherProps,
+       ref: nativeRef,
+-      style: styles.flex1,
++      style: spaceColor ? [styles.flex1, { backgroundColor: spaceColor }] : styles.flex1,
+       mapStyle: typeof mapStyle === "object" ? JSON.stringify(mapStyle) : mapStyle,
+       light: props.light ? (0, _StyleValue.transformStyle)((0, _convertStyleSpec.convertToInternalStyle)(props.light)) : undefined
+     };
+diff --git a/node_modules/@maplibre/maplibre-react-native/lib/module/components/camera/Camera.js b/node_modules/@maplibre/maplibre-react-native/lib/module/components/camera/Camera.js
+index 8db05c4..fd71eca 100644
+--- a/node_modules/@maplibre/maplibre-react-native/lib/module/components/camera/Camera.js
++++ b/node_modules/@maplibre/maplibre-react-native/lib/module/components/camera/Camera.js
+@@ -74,6 +74,9 @@ export const Camera = /*#__PURE__*/memo(({
+   };
+   useImperativeHandle(ref, () => ({
+     setStop,
++    getAnimatableRef: () => nativeRef.current ? new Proxy(nativeRef.current, {
++      get: (target, prop) => prop === "_viewConfig" ? target.__viewConfig : target[prop]
++    }) : null,
+     jumpTo: ({
+       center,
+       ...options
+diff --git a/node_modules/@maplibre/maplibre-react-native/lib/module/components/map/Map.js b/node_modules/@maplibre/maplibre-react-native/lib/module/components/map/Map.js
+index ee4ada4..f91684e 100644
+--- a/node_modules/@maplibre/maplibre-react-native/lib/module/components/map/Map.js
++++ b/node_modules/@maplibre/maplibre-react-native/lib/module/components/map/Map.js
+@@ -85,12 +85,13 @@ export const Map = /*#__PURE__*/memo(({
+     const {
+       mapStyle,
+       light,
++      spaceColor,
+       ...otherProps
+     } = props;
+     return {
+       ...otherProps,
+       ref: nativeRef,
+-      style: styles.flex1,
++      style: spaceColor ? [styles.flex1, { backgroundColor: spaceColor }] : styles.flex1,
+       mapStyle: typeof mapStyle === "object" ? JSON.stringify(mapStyle) : mapStyle,
+       light: props.light ? transformStyle(convertToInternalStyle(props.light)) : undefined
+     };
+diff --git a/node_modules/@maplibre/maplibre-react-native/src/components/camera/Camera.tsx b/node_modules/@maplibre/maplibre-react-native/src/components/camera/Camera.tsx
+index fbd228e..cdbd0c4 100644
+--- a/node_modules/@maplibre/maplibre-react-native/src/components/camera/Camera.tsx
++++ b/node_modules/@maplibre/maplibre-react-native/src/components/camera/Camera.tsx
+@@ -145,6 +145,11 @@ export interface CameraRef {
+    */
+   jumpTo(options: CameraCenterOptions & CameraOptions): void;
+ 
++  /**
++   * Returns the native ref for Reanimated compatibility.
++   */
++  getAnimatableRef(): unknown;
++
+   /**
+    * Map camera will move to new coordinates at the same zoom level
+    *
+@@ -309,6 +314,17 @@ export const Camera = memo(
+     useImperativeHandle(ref, () => ({
+       setStop,
+ 
++      getAnimatableRef: () =>
++        nativeRef.current
++          ? new Proxy(nativeRef.current, {
++              get: (target, prop) =>
++                prop === "_viewConfig"
++                  ? (target as unknown as { __viewConfig: unknown })
++                      .__viewConfig
++                  : target[prop as keyof typeof target],
++            })
++          : null,
++
+       jumpTo: ({ center, ...options }) =>
+         setStop({ ...options, center, duration: 0, easing: undefined }),
+ 
+diff --git a/node_modules/@maplibre/maplibre-react-native/src/components/map/Map.tsx b/node_modules/@maplibre/maplibre-react-native/src/components/map/Map.tsx
+index b193cda..aa60efa 100644
+--- a/node_modules/@maplibre/maplibre-react-native/src/components/map/Map.tsx
++++ b/node_modules/@maplibre/maplibre-react-native/src/components/map/Map.tsx
+@@ -446,6 +446,12 @@ export interface MapProps extends BaseProps, ViewProps {
+    */
+   androidView?: "surface" | "texture";
+ 
++  /**
++   * Android only, with the `surface` view: the color shown where the map draws
++   * nothing, round a globe. Black without it.
++   */
++  spaceColor?: string;
++
+   /**
+    * Called when a user presses the map
+    *
+@@ -660,12 +666,12 @@ export const Map = memo(
+     }, []);
+ 
+     const nativeProps = useMemo(() => {
+-      const { mapStyle, light, ...otherProps } = props;
++      const { mapStyle, light, spaceColor, ...otherProps } = props;
+ 
+       return {
+         ...otherProps,
+         ref: nativeRef,
+-        style: styles.flex1,
++        style: spaceColor ? [styles.flex1, { backgroundColor: spaceColor }] : styles.flex1,
+         mapStyle:
+           typeof mapStyle === "object" ? JSON.stringify(mapStyle) : mapStyle,
+         light: props.light
+diff --git a/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m b/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
+index 2221274..7e64b73 100644
+--- a/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
++++ b/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
+@@ -584,7 +584,11 @@ static double const M2PI = M_PI * 2;
+ - (CLLocationDistance)altitudeFromZoom:(double)zoomLevel
+                             atLatitude:(CLLocationDegrees)latitude
+                                atPitch:(CGFloat)pitch {
+-  return MLNAltitudeForZoomLevel(zoomLevel, pitch, latitude, self.frame.size);
++  // MLNAltitudeForZoomLevel takes any zoom under 0 for 0, and a globe over a pole needs one to keep its
++  // size: each level further out is twice as high.
++  double furtherOut = MAX(0, -zoomLevel);
++  return MLNAltitudeForZoomLevel(MAX(0, zoomLevel), pitch, latitude, self.frame.size) *
++         pow(2, furtherOut);
+ }
+ 
+ - (MLRNPointAnnotation *)getRCTPointAnnotation:(MLNPointAnnotation *)mlnAnnotation {

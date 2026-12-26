@@ -46,9 +46,11 @@ SHADE = 0.31
 # them.
 GRAIN = 0.8
 # The map's tiles stop at 85 degrees and a globe's cap is their last row stretched to the pole, where anything in it is a
-# starburst: the sea floor levels out to one depth between these.
-LEVEL_FROM = 82.0
+# starburst: the sea floor levels out between these to the depth it has at the top, past TOP_FROM, where it's all open sea.
+# From 82 it showed as a smooth disc on the Arctic; from 74 it darkens the shallows off Siberia.
+LEVEL_FROM = 78.0
 LEVEL_BY = 84.6
+TOP_FROM = 84.0
 
 
 def tile(at):
@@ -120,7 +122,7 @@ def smooth(height):
     depth = (across / across.sum(axis=1, keepdims=True)) @ depth
     level = np.clip((np.degrees(lat) - LEVEL_FROM) / (LEVEL_BY - LEVEL_FROM), 0, 1)
     level = (level * level * (3 - 2 * level))[:, None].astype(np.float32)
-    top = depth[np.degrees(lat) > LEVEL_FROM].mean()
+    top = depth[np.degrees(lat) > TOP_FROM].mean()
     return depth * (1 - level) + top * level
 
 

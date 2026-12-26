@@ -6,6 +6,7 @@ import { PMTiles, type Source, TileType } from 'pmtiles'
 
 import { GROUNDS, groundStyle } from '../ground'
 import { OPEN_SEA } from '../openSea'
+import { POLE_CAP, POLE_ICE } from '../poleIce'
 import { SEA_FLOOR, SEA_FLOOR_FADE_FROM_ZOOM, SEA_FLOOR_FADE_TO_ZOOM, seaFloorUrl } from '../seaFloor'
 import { fallbackStyle } from '../useMapStyle'
 
@@ -23,8 +24,8 @@ const ids = (of: StyleSpecification) => of.layers.map((layer) => layer.id)
 describe('the sea floor in a style', () => {
   it('goes over the water and the open sea, in the same place in both grounds', () => {
     const colored = groundStyle(style, vivid, url)
-    expect(ids(colored)).toEqual(['background', 'landcover_ice', 'terrain-slot', 'water', OPEN_SEA, SEA_FLOOR, 'waterway'])
-    expect(ids(groundStyle(style, muted, url))).toEqual(['background', 'terrain-slot', 'water', OPEN_SEA, SEA_FLOOR, 'landcover_ice', 'waterway'])
+    expect(ids(colored)).toEqual(['background', 'landcover_ice', 'terrain-slot', POLE_ICE, 'water', OPEN_SEA, SEA_FLOOR, POLE_CAP, 'waterway'])
+    expect(ids(groundStyle(style, muted, url))).toEqual(['background', 'terrain-slot', POLE_ICE, 'water', OPEN_SEA, SEA_FLOOR, POLE_CAP, 'landcover_ice', 'waterway'])
     expect(colored.sources[SEA_FLOOR]).toEqual({ type: 'raster', url: 'pmtiles://file:///app/sea-floor.db', tileSize: 512 })
   })
 
