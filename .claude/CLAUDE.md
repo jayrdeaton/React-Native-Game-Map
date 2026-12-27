@@ -159,8 +159,10 @@ AtlasTastic's black space (its CLAUDE.md, "Space and one globe"): `MapSpace` gai
 opacity scaled, capped at 1: AtlasTastic's blue atmosphere is 3.6) and `stars` (`SpaceStars.tsx`, from
 `geo/stars.ts`'s `starLayers`, seeded so the field never changes). Both are drawn by `MapSurface` from `space`, never
 exported as components. Where the globe rests comes from `useRestingBox` in `GlobeHalo.tsx`, shared by the two. On
-Android they're drawn over the map with the globe cut out (an SVG mask), since nothing shows through MapLibre
-Native's surface there, and the stars fade out while the globe moves. Tests: `stars.test.ts`.
+Android they're drawn over the map, since nothing shows through MapLibre Native's surface there, with the stars where the
+globe is left out (`starLayers`' `hole`), and the stars fade out while the globe moves. Never an SVG mask: Android 10 draws
+one on the CPU, the size of the screen for each path, which froze ShiftingBorders for up to 4 seconds at launch and on a pick
+(a Stylo 6, 2026-12-27; 0.4 to 0.75 s without it). Tests: `stars.test.ts`.
 
 **The dark ring round the globe on Android** (Jay, 2026-12-23, on a picture of AtlasTastic's Home on the emulator): MapLibre
 Native draws the globe's edge a pixel or two short of its rim there, unsmoothed, and the halo over the map started right at

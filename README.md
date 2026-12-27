@@ -311,7 +311,7 @@ glow (AtlasTastic's blue atmosphere on black space).
 0.6.0+. For `space.stars`, `MapSurface` draws a field of stars in the space round a globe, the same every time
 (`starLayers(width, height, hole?)` on `@tastic/map/geo`, leaving out those that touch `hole`, 0.7.0+: about 11 to every 128 points square from a seeded random, four
 brightnesses, about a fifth of them blue, `STAR_COLORS`, each brightness one path). It sits still while the globe turns. Under the map on iOS and the web, where the map is clear outside the
-globe; on Android, where nothing shows through the map, over it with a hole cut at the globe (`over`), faded while the
+globe; on Android, where nothing shows through the map, over it without the stars where the globe is (`over`), faded while the
 globe moves and gone once the globe fills the screen.
 
 ### Space in an image

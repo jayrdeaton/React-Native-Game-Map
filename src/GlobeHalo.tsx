@@ -40,7 +40,7 @@ type Props = {
   strength?: number
 }
 
-// Where something drawn over the map round the globe goes (`over`: the halo, and SpaceStars' hole for the globe): the
+// Where something drawn over the map round the globe goes (`over`: the halo, and the space SpaceStars leaves for the globe): the
 // globe's box as it last rested, and how much of it shows, faded out while the globe grows, shrinks or moves and back in
 // once it has been still for a moment. Not over the map, it follows the camera every frame.
 //
