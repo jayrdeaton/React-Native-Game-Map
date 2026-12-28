@@ -208,6 +208,9 @@ names), `groundStyle`, `terrainSources`, `groundSpace`, `SPACE` and `MAP_INK`, a
   wedge of the Ross Ice Shelf (water in the tiles). A picture there would be stretched the same way, so ice in one color
   covers that row. A plain cap showed as a disc ("it doesnt match the surrounding texture"), so the texture fades into it
   over 48 bands from 73 degrees south, under the water (`POLE_ICE`), with only the last strip over the water (`POLE_CAP`).
+  Since 2026-12-28 the bands are rings side by side, not each reaching the pole, and in the basemap's own tiles rather than
+  one tile at every zoom: MapLibre cuts its tile masks again at each layer in other tiles than the last. How Big?'s globe on a
+  Stylo 6 went from 14 to 20 fps. The open sea stays one tile (its reason is below), which is two of those switches.
   `cover.poleIce` is the relief's own ice as drawn there, not white. In both grounds. Seen in Vivid on the web and the iOS
   simulator; not in Muted, nor on Android. Test: `ground.test.ts`.
 - **The open sea over the water** (under it until 0.8.0; 2026-12-23, `openSea.ts`; Jay, on AtlasTastic's globe: "a bit of a flicker in the

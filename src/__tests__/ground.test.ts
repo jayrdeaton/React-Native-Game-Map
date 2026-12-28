@@ -64,7 +64,7 @@ describe('groundStyle', () => {
   it("fades the ice in toward the South Pole, all of it by the tiles' last row, and only its last strip over the water", () => {
     const { features } = (poleIceSource() as unknown as { data: GeoJSON.FeatureCollection<GeoJSON.Polygon, { opacity: number; over: boolean }> }).data
     const under = features.filter((each) => !each.properties.over)
-    const shares = under.map((_, last) => 1 - under.slice(0, last + 1).reduce((left, each) => left * (1 - each.properties.opacity), 1))
+    const shares = under.map((each) => each.properties.opacity)
     expect(shares.every((share, index) => index === 0 || share > shares[index - 1])).toBe(true)
     expect(shares[0]).toBeLessThan(0.01)
     expect(shares.at(-1)).toBeCloseTo(1)
@@ -72,6 +72,14 @@ describe('groundStyle', () => {
     expect(features.filter((each) => each.properties.over).map((each) => each.properties.opacity)).toEqual([1])
     expect(northOf(features.at(-1)!)).toBeLessThan(-84)
     expect(northOf(features.at(-1)!)).toBeGreaterThan(-85.05)
+  })
+
+  // One over another, each is drawn again under all the next: slow on a budget phone.
+  it("draws the ice in rings that meet and never overlap, down to the pole, in the same tiles as the style's water", () => {
+    const { data, maxzoom } = poleIceSource() as unknown as { data: GeoJSON.FeatureCollection<GeoJSON.Polygon, { over: boolean }>; maxzoom: number }
+    const rings = data.features.filter((each) => !each.properties.over).map((each) => each.geometry.coordinates[0].map(([, lat]) => lat))
+    rings.forEach((lats, index) => expect(Math.min(...lats)).toBe(index === rings.length - 1 ? -90 : Math.max(...rings[index + 1])))
+    expect(maxzoom).toBe(14)
   })
 
   // The relief's lightest and darkest land and its sands, as MapLibre draws them (sampled from its tiles at zoom 2).
