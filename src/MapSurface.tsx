@@ -128,7 +128,9 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   // maplibre-react-native's config plugin. The projection is the style's, so it's set by the first camera, as the web
   // does.
   const globe = start.projection === 'globe'
-  const shownStyle = useMemo(() => (globe ? { ...mapStyle, projection: { type: 'vertical-perspective' } } : mapStyle), [mapStyle, globe])
+  // As text, which its native view takes it as: handed an object, Map made the text again on every render, 19 ms of a budget
+  // Android phone's JavaScript thread each time (ShiftingBorders, a render for each year it plays, 2026-12-28).
+  const shownStyle = useMemo(() => JSON.stringify(globe ? { ...mapStyle, projection: { type: 'vertical-perspective' } } : mapStyle), [mapStyle, globe])
 
   // The map's own flights go through the same `stop` as the jumps, as MapLibre's flight there (easing 'fly'): while
   // one is under way the stop is the flight's, so if the camera's props are applied again mid-flight (Android applies
@@ -224,7 +226,7 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   const spaceProps = android && globe && space ? { spaceColor: space.color } : null
 
   const map = (
-    <Map ref={mapRef} {...spaceProps} style={StyleSheet.absoluteFill} mapStyle={shownStyle as MapSurfaceProps['mapStyle']} onDidFinishLoadingStyle={onStyleLoaded} onDidFinishRenderingMapFully={onFullyRendered} attribution={false} logo={false} compass={false} scaleBar={false} dragPan={false} touchZoom={false} doubleTapZoom={false} doubleTapHoldZoom={false} touchRotate={false} touchPitch={false}>
+    <Map ref={mapRef} {...spaceProps} style={StyleSheet.absoluteFill} mapStyle={shownStyle} onDidFinishLoadingStyle={onStyleLoaded} onDidFinishRenderingMapFully={onFullyRendered} attribution={false} logo={false} compass={false} scaleBar={false} dragPan={false} touchZoom={false} doubleTapZoom={false} doubleTapHoldZoom={false} touchRotate={false} touchPitch={false}>
       {cameraElement}
       {styleLayers}
       {sources

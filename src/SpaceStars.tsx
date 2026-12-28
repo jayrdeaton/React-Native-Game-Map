@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated, { type SharedValue, useAnimatedReaction, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import Svg, { Path } from 'react-native-svg'
@@ -27,7 +27,7 @@ type Props = {
 // Those stars are left out rather than masked: Android draws a mask on the processor, one the size of the screen for each
 // path, which froze the app for up to 4 seconds at launch and again whenever the globe came to rest (ShiftingBorders on a
 // Stylo 6, 2026-12-27).
-export function SpaceStars({ camera, width, height, shown, flying, over = false }: Props) {
+export const SpaceStars = memo(function SpaceStars({ camera, width, height, shown, flying, over = false }: Props) {
   const { held, rested } = useRestingBox(camera, width, height, over, flying)
   // The box the stars are drawn round, over the map: none till it's known, or once the globe covers the screen.
   const [box, setBox] = useState<HaloBox | null>(null)
@@ -62,7 +62,7 @@ export function SpaceStars({ camera, width, height, shown, flying, over = false 
       </Animated.View>
     </View>
   )
-}
+})
 
 const styles = StyleSheet.create({
   fill: { bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 }

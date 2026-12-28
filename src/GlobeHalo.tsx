@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { memo, useId } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import Animated, { type SharedValue, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg'
@@ -102,7 +102,8 @@ export function useRestingBox(camera: SharedValue<MapCamera>, width: number, hei
   return { held, rested }
 }
 
-export function GlobeHalo({ camera, width, height, color, shown, flying, over = false, strength = 1 }: Props) {
+// A memo, as its gradient is slow to make and the map is rendered again for every change to its sources.
+export const GlobeHalo = memo(function GlobeHalo({ camera, width, height, color, shown, flying, over = false, strength = 1 }: Props) {
   // An id of the gradient's own: two maps can be on the page at once.
   const gradient = `globe-halo-${useId().replace(/[^\w-]/g, '')}`
   const { held, rested } = useRestingBox(camera, width, height, over, flying)
@@ -128,7 +129,7 @@ export function GlobeHalo({ camera, width, height, color, shown, flying, over = 
       </Animated.View>
     </View>
   )
-}
+})
 
 const styles = StyleSheet.create({
   clip: { bottom: 0, left: 0, overflow: 'hidden', position: 'absolute', right: 0, top: 0 },
