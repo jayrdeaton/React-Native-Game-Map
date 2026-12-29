@@ -98,7 +98,7 @@ its own that can't be turned off. Show the map's credit yourself ("© OpenStreet
 | `flying`          | `SharedValue<boolean>`, optional          | 0.6.0+. True while the map flies. The map doesn't jump to `camera` meanwhile; setting it false ends the flight where the camera is.                                                                                                                                                                                                                                                                                                                                         |
 | `onLanded`        | `(id: number) => void`, optional          | 0.6.0+. Called with a flight's id when it lands.                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `captureRef`      | `RefObject<MapCapture \| null>`, optional | 0.6.0+. Where the map puts a `MapCapture` once it can make one: `() => Promise<string>`, an image of the map as it is now, its sources and all, without what's drawn over it (a file URI on iOS and Android, from MapLibre Native's `createStaticMapImage`; a PNG data URI on the web, from the canvas).                                                                                                                                                                    |
-| `space`           | `MapSpace`, optional                      | 0.6.0+. The space round a globe: `{ color, halo?, haloShown?, haloStrength?, stars? }`. `color` is the screen's behind the map (seen through it on iOS and the web; on Android the map paints it, through an app's patch to maplibre-react-native that gives its view a `spaceColor` prop, AtlasTastic's and How Big's); `halo` a soft halo's color (The halo, below), faded by `haloShown` (0 to 1) and scaled by `haloStrength`; `stars` a field of stars (Stars, below). |
+| `space`           | `MapSpace`, optional                      | 0.6.0+. The space round a globe: `{ color, halo?, haloShown?, haloStrength?, stars? }`. `color` is the screen's behind the map (seen through it on iOS and the web; on Android the map paints it and the stars, through this package's patch to maplibre-react-native: The globe, below); `halo` a soft halo's color (The halo, below), faded by `haloShown` (0 to 1) and scaled by `haloStrength`; `stars` a field of stars (Stars, below). |
 
 ### `MapSource` and `MapLayer`
 
@@ -264,10 +264,11 @@ install, from the app's `package.json`:
 
 It's native code, so an app needs a new build after a change to it. The patch also keeps a globe its size near the poles
 on iOS, where the camera took any zoom under 0 for 0 and the globe swelled past about 70 degrees, and asks Android for a
-frame on every new surface, so the map isn't black after another screen covered it. The same patch gives `Map` a `spaceColor` prop, which `MapSurface` sets from
-`space.color` on Android: the map's GL surface gets an alpha config, is made translucent and drawn as a media overlay,
-and a small `MLRNSpaceView` surface under it shows the space's color. Without it the space round a globe is black on
-Android, whatever is behind the map. It also has the map view keep its sources in a `LinkedHashMap`: Android puts them back
+frame on every new surface, so the map isn't black after another screen covered it. The same patch gives `Map` a `spaceColor` and a
+`spaceStars` prop, which `MapSurface` sets from `space` on Android: the map's GL surface gets an alpha config, is made
+translucent and drawn as a media overlay, and an `MLRNSpaceView` surface under it shows the space's color and its stars.
+Without it the space round a globe is black on Android, whatever is behind the map, with no stars. In an app built with an
+older copy of the patch (before `spaceStars`), this version's JavaScript draws no stars on Android, so don't send it to one over the air. It also has the map view keep its sources in a `LinkedHashMap`: Android puts them back
 after every new style in the order that map gives, and a plain `HashMap` has none, so going from one ground to the other
 could leave the names under the shapes. On a released MapLibre Native,
 a globe camera is drawn flat while the math puts things on a sphere, so give the phones flat cameras there:
@@ -310,9 +311,11 @@ glow (AtlasTastic's blue atmosphere on black space).
 
 0.6.0+. For `space.stars`, `MapSurface` draws a field of stars in the space round a globe, the same every time
 (`starLayers(width, height, hole?)` on `@tastic/map/geo`, leaving out those that touch `hole`, 0.7.0+: about 11 to every 128 points square from a seeded random, four
-brightnesses, about a fifth of them blue, `STAR_COLORS`, each brightness one path). It sits still while the globe turns. Under the map on iOS and the web, where the map is clear outside the
-globe; on Android, where nothing shows through the map, over it without the stars where the globe is (`over`), faded while the
-globe moves and gone once the globe fills the screen.
+brightnesses, about a fifth of them blue, `STAR_COLORS`, each brightness one path). It sits still while the globe turns,
+grows and moves in front of it. It's drawn once, under the map: in a view on iOS and the web, where the map is clear outside
+the globe, and on Android, where nothing in the window shows through the map, by the native map itself (`spaceStars`, The
+globe, above). `haloShown` brings the stars in as it leaves 0, faded with it on iOS and the web and over 0.3 seconds on
+Android.
 
 ### Space in an image
 

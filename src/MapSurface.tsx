@@ -1,11 +1,13 @@
 import { Camera, type CameraEasing, type CameraProps, type CameraRef, GeoJSONSource, Layer, Map, type MapRef } from '@maplibre/maplibre-react-native'
 import { type ComponentProps, Fragment, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { Platform, StyleSheet } from 'react-native'
+import { Platform, StyleSheet, View } from 'react-native'
 import Animated, { type SharedValue, useAnimatedProps, useAnimatedReaction, useSharedValue } from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 
 import { textOf } from './dataText'
 import { mapLibrePadding, mapLibreZoom } from './geo/globe'
 import type { MapCamera } from './geo/mercator'
+import { starNumbers } from './geo/stars'
 import { GlobeHalo } from './GlobeHalo'
 import { isAnimatedSource, isStyleSource, type MapLayer, type MapSource, type MapSurfaceProps, NO_FEATURES } from './mapSources'
 import { SpaceStars } from './SpaceStars'
@@ -51,6 +53,11 @@ const AnimatedCamera = Animated.createAnimatedComponent(StopCamera)
 const NO_FEATURES_JSON = JSON.stringify(NO_FEATURES)
 // How far out a globe may go on iOS, as on the web (MapSurface.web.tsx).
 const GLOBE_MIN_ZOOM = -4
+// Over a globe on Android, too faint to see. The map draws on a surface behind the app's window there, and Android leaves
+// out any part of the window it takes to be empty: with nothing over the map, the whole window can go for a moment as
+// another screen leaves (AtlasTastic's flat boards, whose own cover this is, on a Stylo 6, 2026-12-22). The stars used to be
+// over the map and kept it whole.
+const COVER = 'rgba(0, 0, 0, 0.012)'
 
 type LayerProps = ComponentProps<typeof Layer>
 
@@ -86,6 +93,20 @@ function DataSource({ id, tolerance, layers, data }: { id: string; tolerance?: n
       {children}
     </GeoJSONSource>
   )
+}
+
+// The stars the native map paints under itself on Android (`spaceStars`), once `shown` lets them be seen: they're on a surface
+// of their own, which no opacity here fades, so the native view brings them in softly itself. Null with none.
+function useSpaceStars(on: boolean, width: number, height: number, shown?: SharedValue<number>): number[] | null {
+  const [seen, setSeen] = useState(!shown)
+  useAnimatedReaction(
+    () => on && (!shown || shown.value > 0),
+    (now, before) => {
+      if (on && now !== before) scheduleOnRN(setSeen, now)
+    },
+    [on, shown]
+  )
+  return useMemo(() => (on && seen ? starNumbers(width, height) : null), [on, seen, width, height])
 }
 
 function Source({ source }: { source: MapSource }) {
@@ -217,13 +238,15 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
 
   // Round a globe the map draws nothing. On iOS its view is clear there and the screen shows through. On Android its
   // surface lies under the window with a hole cut for it, black round a globe over whatever was behind it, so the native
-  // map is given the space's color to show there (`spaceColor`, the app's patch to maplibre-react-native: README) and
-  // the halo goes over it. Drawn in a view like any other instead (MapLibre's texture mode) it was clear too, but showed
+  // map is given the space's color and stars to show there (`spaceColor` and `spaceStars`, this package's patch to
+  // maplibre-react-native: README) and the halo goes over it. The stars went over it too until 2026-12-29, left out where the
+  // globe was and faded out whenever it moved, so they came and went with every screen (Jay: "they should just stay"). Drawn in a view like any other instead (MapLibre's texture mode) it was clear too, but showed
   // a quarter fewer frames on a Stylo 6 (Home 45 a second for 57, the loadout's flights 34 for 44; 2026-12-21).
   const android = Platform.OS === 'android'
   const halo = globe && space?.halo ? <GlobeHalo camera={camera} width={width} height={height} color={space.halo} shown={space.haloShown} flying={isFlying} over={android} strength={space.haloStrength} /> : null
-  const stars = globe && space?.stars ? <SpaceStars camera={camera} width={width} height={height} shown={space.haloShown} flying={isFlying} over={android} /> : null
-  const spaceProps = android && globe && space ? { spaceColor: space.color } : null
+  const stars = !android && globe && space?.stars ? <SpaceStars width={width} height={height} shown={space.haloShown} /> : null
+  const spaceStars = useSpaceStars(android && globe && Boolean(space?.stars), width, height, space?.haloShown)
+  const spaceProps = android && globe && space ? { spaceColor: space.color, spaceStars } : null
 
   const map = (
     <Map ref={mapRef} {...spaceProps} style={StyleSheet.absoluteFill} mapStyle={shownStyle} onDidFinishLoadingStyle={onStyleLoaded} onDidFinishRenderingMapFully={onFullyRendered} attribution={false} logo={false} compass={false} scaleBar={false} dragPan={false} touchZoom={false} doubleTapZoom={false} doubleTapHoldZoom={false} touchRotate={false} touchPitch={false}>
@@ -238,11 +261,15 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   )
   return (
     <>
-      {android ? null : stars}
+      {stars}
       {android ? null : halo}
       {map}
-      {android ? stars : null}
+      {spaceProps ? <View style={[StyleSheet.absoluteFill, sheet.cover]} pointerEvents='none' /> : null}
       {android ? halo : null}
     </>
   )
 }
+
+const sheet = StyleSheet.create({
+  cover: { backgroundColor: COVER }
+})

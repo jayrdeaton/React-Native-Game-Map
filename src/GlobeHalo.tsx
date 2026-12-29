@@ -40,15 +40,14 @@ type Props = {
   strength?: number
 }
 
-// Where something drawn over the map round the globe goes (`over`: the halo, and the space SpaceStars leaves for the globe): the
-// globe's box as it last rested, and how much of it shows, faded out while the globe grows, shrinks or moves and back in
+// Where the halo goes when it's drawn over the map (`over`): the globe's box as it last rested, and how much of it shows, faded out while the globe grows, shrinks or moves and back in
 // once it has been still for a moment. Not over the map, it follows the camera every frame.
 //
 // Through a flight of the map's own (`flying`) nobody here knows where the globe is: MapLibre moves it, and `camera`
 // already holds where it lands. So on every platform it fades out where the globe was as the flight starts, and in
 // where it lands. It used to jump to the landing's size at once, a wide disc of glow round a globe still small (How
 // Big?'s opening, from the whole globe to Greenland over Africa, 2026-12-22).
-export function useRestingBox(camera: SharedValue<MapCamera>, width: number, height: number, over: boolean, flying?: SharedValue<boolean>) {
+function useRestingBox(camera: SharedValue<MapCamera>, width: number, height: number, over: boolean, flying?: SharedValue<boolean>) {
   const held = useSharedValue<HaloBox | null>(null)
   const started = useSharedValue(false)
   const moving = useSharedValue(false)

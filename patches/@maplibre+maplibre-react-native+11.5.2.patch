@@ -1,5 +1,5 @@
 diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
-index b088909..7b2cf46 100644
+index b088909..6a1f12e 100644
 --- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
 +++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
 @@ -3,6 +3,7 @@ package org.maplibre.reactnative.components.mapview
@@ -37,7 +37,7 @@ index b088909..7b2cf46 100644
          images = ArrayList()
          pointAnnotations = HashMap()
          children = ArrayList()
-@@ -393,6 +398,75 @@ open class MLRNMapView(
+@@ -393,6 +398,85 @@ open class MLRNMapView(
          addOnDidFinishLoadingStyleListener(this)
  
          installSurfaceViewDetachGuard()
@@ -74,6 +74,7 @@ index b088909..7b2cf46 100644
 +    }
 +
 +    private var space: MLRNSpaceView? = null
++    private var spaceStars: DoubleArray? = null
 +
 +    /**
 +     * The color shown where the map draws nothing, round a globe. The map's own surface is black there, so the first
@@ -83,6 +84,14 @@ index b088909..7b2cf46 100644
 +        val shown = space ?: installSpace() ?: return false
 +        shown.color = color
 +        return true
++    }
++
++    /**
++     * Stars on that color, behind the globe: x, y and radius in points and a color, for each.
++     */
++    fun setSpaceStars(stars: DoubleArray?) {
++        spaceStars = stars
++        space?.stars = stars
 +    }
 +
 +    private fun installSpace(): MLRNSpaceView? {
@@ -108,16 +117,25 @@ index b088909..7b2cf46 100644
 +
 +        return MLRNSpaceView(context).also {
 +            space = it
++            it.stars = spaceStars
 +            addView(it, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 +        }
      }
  
      private fun installSurfaceViewDetachGuard() {
 diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapViewManager.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapViewManager.kt
-index 2179f0b..2735d9b 100644
+index 2179f0b..6988dcc 100644
 --- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapViewManager.kt
 +++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapViewManager.kt
-@@ -87,6 +87,14 @@ open class MLRNMapViewManager(
+@@ -4,6 +4,7 @@ import android.util.Log
+ import android.view.View
+ import com.facebook.react.bridge.Dynamic
+ import com.facebook.react.bridge.ReactApplicationContext
++import com.facebook.react.bridge.ReadableArray
+ import com.facebook.react.bridge.ReadableMap
+ import com.facebook.react.bridge.UiThreadUtil
+ import com.facebook.react.module.annotations.ReactModule
+@@ -87,6 +88,22 @@ open class MLRNMapViewManager(
  
      //region React Props
  
@@ -129,26 +147,37 @@ index 2179f0b..2735d9b 100644
 +        if (!view.setSpaceColor(backgroundColor)) super.setBackgroundColor(view, backgroundColor)
 +    }
 +
++    @ReactProp(name = "spaceStars")
++    override fun setSpaceStars(
++        mapView: MLRNMapView,
++        value: ReadableArray?,
++    ) {
++        mapView.setSpaceStars(value?.let { stars -> DoubleArray(stars.size()) { stars.getDouble(it) } })
++    }
++
      @ReactProp(name = "mapStyle")
      override fun setMapStyle(
          mapView: MLRNMapView,
 diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNSpaceView.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNSpaceView.kt
 new file mode 100644
-index 0000000..cc60aa1
+index 0000000..9cb898e
 --- /dev/null
 +++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNSpaceView.kt
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,108 @@
 +package org.maplibre.reactnative.components.mapview
 +
++import android.animation.ValueAnimator
 +import android.content.Context
++import android.graphics.Canvas
 +import android.graphics.Color
++import android.graphics.Paint
 +import android.view.SurfaceHolder
 +import android.view.SurfaceView
 +
 +/**
-+ * A plain color on a surface of its own, under a map whose surface is clear where it draws nothing (round a globe).
-+ * The map's surface lies under the window with a hole cut for it, so nothing else in the window can show there. A few
-+ * pixels, stretched over the map by the display.
++ * A plain color, and stars on it, on a surface of its own under a map whose surface is clear where it draws nothing
++ * (round a globe). The map's surface lies under the window with a hole cut for it, so nothing else in the window can show
++ * there. Painted once: the globe turns, grows and moves over it.
 + */
 +internal class MLRNSpaceView(
 +    context: Context,
@@ -161,10 +190,26 @@ index 0000000..cc60aa1
 +            paint()
 +        }
 +
++    /**
++     * x, y and radius in points and a color (0xAARRGGBB), for each star. The first come in softly if the surface is
++     * already in view.
++     */
++    var stars: DoubleArray? = null
++        set(value) {
++            if (field contentEquals value) return
++            val softly = ready && field == null
++            field = value
++            fade?.cancel()
++            shown = 1f
++            if (softly) fadeIn() else paint()
++        }
++
 +    private var ready = false
++    private var shown = 1f
++    private var fade: ValueAnimator? = null
++    private val brush = Paint(Paint.ANTI_ALIAS_FLAG)
 +
 +    init {
-+        holder.setFixedSize(SIZE, SIZE)
 +        holder.addCallback(this)
 +    }
 +
@@ -184,18 +229,66 @@ index 0000000..cc60aa1
 +        ready = false
 +    }
 +
++    private fun fadeIn() {
++        fade =
++            ValueAnimator.ofFloat(0f, 1f).apply {
++                duration = FADE_MS
++                addUpdateListener {
++                    shown = it.animatedValue as Float
++                    paint()
++                }
++                start()
++            }
++    }
++
 +    private fun paint() {
 +        if (!ready) return
 +        val canvas = holder.lockCanvas() ?: return
 +        canvas.drawColor(color or OPAQUE)
++        stars?.let { paintStars(canvas, it) }
 +        holder.unlockCanvasAndPost(canvas)
 +    }
 +
++    private fun paintStars(
++        canvas: Canvas,
++        stars: DoubleArray,
++    ) {
++        val density = resources.displayMetrics.density
++        for (at in 0..stars.size - STAR_SIZE step STAR_SIZE) {
++            brush.color = stars[at + 3].toLong().toInt()
++            brush.alpha = (brush.alpha * shown).toInt()
++            canvas.drawCircle(
++                stars[at].toFloat() * density,
++                stars[at + 1].toFloat() * density,
++                stars[at + 2].toFloat() * density,
++                brush,
++            )
++        }
++    }
++
 +    private companion object {
-+        const val SIZE = 16
 +        const val OPAQUE = 0xFF shl 24
++        const val STAR_SIZE = 4
++        const val FADE_MS = 300L
 +    }
 +}
+diff --git a/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m b/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
+index 2221274..7e64b73 100644
+--- a/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
++++ b/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
+@@ -584,7 +584,11 @@ static double const M2PI = M_PI * 2;
+ - (CLLocationDistance)altitudeFromZoom:(double)zoomLevel
+                             atLatitude:(CLLocationDegrees)latitude
+                                atPitch:(CGFloat)pitch {
+-  return MLNAltitudeForZoomLevel(zoomLevel, pitch, latitude, self.frame.size);
++  // MLNAltitudeForZoomLevel takes any zoom under 0 for 0, and a globe over a pole needs one to keep its
++  // size: each level further out is twice as high.
++  double furtherOut = MAX(0, -zoomLevel);
++  return MLNAltitudeForZoomLevel(MAX(0, zoomLevel), pitch, latitude, self.frame.size) *
++         pow(2, furtherOut);
+ }
+ 
+ - (MLRNPointAnnotation *)getRCTPointAnnotation:(MLNPointAnnotation *)mlnAnnotation {
 diff --git a/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/camera/Camera.js b/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/camera/Camera.js
 index f852dab..3eb791a 100644
 --- a/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/camera/Camera.js
@@ -229,6 +322,18 @@ index 67fcdb2..2e5ca4f 100644
        mapStyle: typeof mapStyle === "object" ? JSON.stringify(mapStyle) : mapStyle,
        light: props.light ? (0, _StyleValue.transformStyle)((0, _convertStyleSpec.convertToInternalStyle)(props.light)) : undefined
      };
+diff --git a/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/map/MapViewNativeComponent.ts b/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/map/MapViewNativeComponent.ts
+index 8d387ef..316b60b 100644
+--- a/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/map/MapViewNativeComponent.ts
++++ b/node_modules/@maplibre/maplibre-react-native/lib/commonjs/components/map/MapViewNativeComponent.ts
+@@ -53,6 +53,7 @@ type NativeViewStateEvent = {
+ export interface NativeProps extends ViewProps {
+   mapStyle: string;
+   light?: UnsafeMixed<LightLayerStyle>;
++  spaceStars?: ReadonlyArray<CodegenTypes.Double> | null | undefined;
+   contentInset?: NativeViewPadding;
+   preferredFramesPerSecond?: CodegenTypes.WithDefault<CodegenTypes.Int32, -1>;
+ 
 diff --git a/node_modules/@maplibre/maplibre-react-native/lib/module/components/camera/Camera.js b/node_modules/@maplibre/maplibre-react-native/lib/module/components/camera/Camera.js
 index 8db05c4..fd71eca 100644
 --- a/node_modules/@maplibre/maplibre-react-native/lib/module/components/camera/Camera.js
@@ -262,6 +367,18 @@ index ee4ada4..f91684e 100644
        mapStyle: typeof mapStyle === "object" ? JSON.stringify(mapStyle) : mapStyle,
        light: props.light ? transformStyle(convertToInternalStyle(props.light)) : undefined
      };
+diff --git a/node_modules/@maplibre/maplibre-react-native/lib/module/components/map/MapViewNativeComponent.ts b/node_modules/@maplibre/maplibre-react-native/lib/module/components/map/MapViewNativeComponent.ts
+index 8d387ef..316b60b 100644
+--- a/node_modules/@maplibre/maplibre-react-native/lib/module/components/map/MapViewNativeComponent.ts
++++ b/node_modules/@maplibre/maplibre-react-native/lib/module/components/map/MapViewNativeComponent.ts
+@@ -53,6 +53,7 @@ type NativeViewStateEvent = {
+ export interface NativeProps extends ViewProps {
+   mapStyle: string;
+   light?: UnsafeMixed<LightLayerStyle>;
++  spaceStars?: ReadonlyArray<CodegenTypes.Double> | null | undefined;
+   contentInset?: NativeViewPadding;
+   preferredFramesPerSecond?: CodegenTypes.WithDefault<CodegenTypes.Int32, -1>;
+ 
 diff --git a/node_modules/@maplibre/maplibre-react-native/src/components/camera/Camera.tsx b/node_modules/@maplibre/maplibre-react-native/src/components/camera/Camera.tsx
 index fbd228e..cdbd0c4 100644
 --- a/node_modules/@maplibre/maplibre-react-native/src/components/camera/Camera.tsx
@@ -297,10 +414,10 @@ index fbd228e..cdbd0c4 100644
          setStop({ ...options, center, duration: 0, easing: undefined }),
  
 diff --git a/node_modules/@maplibre/maplibre-react-native/src/components/map/Map.tsx b/node_modules/@maplibre/maplibre-react-native/src/components/map/Map.tsx
-index b193cda..aa60efa 100644
+index b193cda..93b72e6 100644
 --- a/node_modules/@maplibre/maplibre-react-native/src/components/map/Map.tsx
 +++ b/node_modules/@maplibre/maplibre-react-native/src/components/map/Map.tsx
-@@ -446,6 +446,12 @@ export interface MapProps extends BaseProps, ViewProps {
+@@ -446,6 +446,18 @@ export interface MapProps extends BaseProps, ViewProps {
     */
    androidView?: "surface" | "texture";
  
@@ -310,10 +427,16 @@ index b193cda..aa60efa 100644
 +   */
 +  spaceColor?: string;
 +
++  /**
++   * Stars on that color, behind the globe, on Android: x, y and radius in points
++   * and a color (0xAARRGGBB), for each. They come in softly once the map is up.
++   */
++  spaceStars?: number[] | null;
++
    /**
     * Called when a user presses the map
     *
-@@ -660,12 +666,12 @@ export const Map = memo(
+@@ -660,12 +672,12 @@ export const Map = memo(
      }, []);
  
      const nativeProps = useMemo(() => {
@@ -328,20 +451,15 @@ index b193cda..aa60efa 100644
          mapStyle:
            typeof mapStyle === "object" ? JSON.stringify(mapStyle) : mapStyle,
          light: props.light
-diff --git a/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m b/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
-index 2221274..7e64b73 100644
---- a/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
-+++ b/node_modules/@maplibre/maplibre-react-native/ios/components/map-view/MLRNMapView.m
-@@ -584,7 +584,11 @@ static double const M2PI = M_PI * 2;
- - (CLLocationDistance)altitudeFromZoom:(double)zoomLevel
-                             atLatitude:(CLLocationDegrees)latitude
-                                atPitch:(CGFloat)pitch {
--  return MLNAltitudeForZoomLevel(zoomLevel, pitch, latitude, self.frame.size);
-+  // MLNAltitudeForZoomLevel takes any zoom under 0 for 0, and a globe over a pole needs one to keep its
-+  // size: each level further out is twice as high.
-+  double furtherOut = MAX(0, -zoomLevel);
-+  return MLNAltitudeForZoomLevel(MAX(0, zoomLevel), pitch, latitude, self.frame.size) *
-+         pow(2, furtherOut);
- }
+diff --git a/node_modules/@maplibre/maplibre-react-native/src/components/map/MapViewNativeComponent.ts b/node_modules/@maplibre/maplibre-react-native/src/components/map/MapViewNativeComponent.ts
+index 8d387ef..316b60b 100644
+--- a/node_modules/@maplibre/maplibre-react-native/src/components/map/MapViewNativeComponent.ts
++++ b/node_modules/@maplibre/maplibre-react-native/src/components/map/MapViewNativeComponent.ts
+@@ -53,6 +53,7 @@ type NativeViewStateEvent = {
+ export interface NativeProps extends ViewProps {
+   mapStyle: string;
+   light?: UnsafeMixed<LightLayerStyle>;
++  spaceStars?: ReadonlyArray<CodegenTypes.Double> | null | undefined;
+   contentInset?: NativeViewPadding;
+   preferredFramesPerSecond?: CodegenTypes.WithDefault<CodegenTypes.Int32, -1>;
  
- - (MLRNPointAnnotation *)getRCTPointAnnotation:(MLNPointAnnotation *)mlnAnnotation {

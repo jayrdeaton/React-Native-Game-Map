@@ -1,4 +1,4 @@
-import { STAR_COLORS, starLayers } from '../geo/stars'
+import { STAR_COLORS, starLayers, starNumbers } from '../geo/stars'
 
 const dots = (d: string) =>
   d
@@ -46,5 +46,17 @@ describe('starLayers', () => {
     expect(around.every((star) => clear(star) > -0.02)).toBe(true)
     expect(around.length).toBeLessThan(all.length)
     expect(around.length).toBeGreaterThanOrEqual(all.filter((star) => clear(star) > 0.02).length)
+  })
+})
+
+// Android's native map paints the stars from these, so its sky is the one iOS and the web draw.
+describe('starNumbers', () => {
+  it('has the same stars as the layers, each with its place, size, color and brightness', () => {
+    const numbers = starNumbers(402, 874)
+    expect(numbers.length % 4).toBe(0)
+    const hundredths = (n: number) => Math.round(n * 100) / 100
+    const packed = Array.from({ length: numbers.length / 4 }, (_, i) => numbers.slice(i * 4, i * 4 + 4)).map(([x, y, r, argb]) => [hundredths(x - r), hundredths(y), hundredths(r), `#${(argb % 0x1000000).toString(16).padStart(6, '0')}`, hundredths(Math.floor(argb / 0x1000000) / 255)].join())
+    const drawn = starLayers(402, 874).flatMap((layer) => dots(layer.d).map(([left, y, r]) => [left, y, r, layer.color, layer.opacity].join()))
+    expect(packed.sort()).toEqual(drawn.sort())
   })
 })

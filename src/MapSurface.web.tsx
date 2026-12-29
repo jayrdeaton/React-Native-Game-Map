@@ -195,7 +195,7 @@ export function MapSurface({ mapStyle, camera, startCamera, sources, width, heig
   // sized outright inside a wrapper that fills its parent.
   return (
     <View style={StyleSheet.absoluteFill}>
-      {startCamera.projection === 'globe' && space?.stars ? <SpaceStars camera={camera} width={width} height={height} shown={space.haloShown} flying={isFlying} /> : null}
+      {startCamera.projection === 'globe' && space?.stars ? <SpaceStars width={width} height={height} shown={space.haloShown} /> : null}
       {startCamera.projection === 'globe' && space?.halo ? <GlobeHalo camera={camera} width={width} height={height} color={space.halo} shown={space.haloShown} flying={isFlying} strength={space.haloStrength} /> : null}
       <View ref={containerRef} style={{ width, height }} />
       {sources.filter(isAnimatedSource).map((source) => (

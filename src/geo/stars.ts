@@ -44,10 +44,11 @@ const dot = (x: number, y: number, r: number) => {
   return `M${f(x - r)} ${f(y)}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0`
 }
 
-// The stars over a box of this size, in its points, as a layer for each brightness and color that has any. With a `hole`
-// (the globe's disc), those that would touch it are left out: for stars drawn over a picture of the map.
-export function starLayers(width: number, height: number, hole?: { x: number; y: number; r: number }): StarLayer[] {
-  const paths = new Map<string, string[]>()
+type Star = { x: number; y: number; r: number; level: number; color: keyof typeof STAR_COLORS }
+
+// The stars over a box of this size, in its points, a cell at a time.
+function starField(width: number, height: number): Star[] {
+  const stars: Star[] = []
   for (let cy = 0; cy * CELL < height; cy++) {
     for (let cx = 0; cx * CELL < width; cx++) {
       const next = random((cx * 73856093) ^ (cy * 19349663) ^ 0x5eed)
@@ -58,13 +59,23 @@ export function starLayers(width: number, height: number, hole?: { x: number; y:
         const level = brightnessOf(next())
         const color = next() < BLUE_SHARE ? 'blue' : 'white'
         if (x > width || y > height) continue
-        if (hole && Math.hypot(x - hole.x, y - hole.y) < hole.r + r) continue
-        const key = `${color}-${level}`
-        const list = paths.get(key) ?? []
-        list.push(dot(x, y, r))
-        paths.set(key, list)
+        stars.push({ x, y, r, level, color })
       }
     }
+  }
+  return stars
+}
+
+// The stars as a layer for each brightness and color that has any. With a `hole` (the globe's disc), those that would
+// touch it are left out: for stars drawn over a picture of the map.
+export function starLayers(width: number, height: number, hole?: { x: number; y: number; r: number }): StarLayer[] {
+  const paths = new Map<string, string[]>()
+  for (const { x, y, r, level, color } of starField(width, height)) {
+    if (hole && Math.hypot(x - hole.x, y - hole.y) < hole.r + r) continue
+    const key = `${color}-${level}`
+    const list = paths.get(key) ?? []
+    list.push(dot(x, y, r))
+    paths.set(key, list)
   }
   return [...paths.entries()]
     .sort(([a], [b]) => (a < b ? -1 : 1))
@@ -72,4 +83,11 @@ export function starLayers(width: number, height: number, hole?: { x: number; y:
       const [color, level] = key.split('-')
       return { key, d: dots.join(''), opacity: BRIGHTNESS[Number(level)], color: STAR_COLORS[color as keyof typeof STAR_COLORS] }
     })
+}
+
+// The same stars as plain numbers, four to a star, for Android's native map, which paints them under itself (`spaceStars`,
+// this package's patch to maplibre-react-native): x, y and radius in points, and its color with its brightness as the alpha
+// (0xAARRGGBB).
+export function starNumbers(width: number, height: number): number[] {
+  return starField(width, height).flatMap(({ x, y, r, level, color }) => [x, y, r, Math.round(BRIGHTNESS[level] * 255) * 0x1000000 + parseInt(STAR_COLORS[color].slice(1), 16)])
 }

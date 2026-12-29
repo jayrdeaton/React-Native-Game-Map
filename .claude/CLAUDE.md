@@ -109,6 +109,10 @@ cool", then "Yes, prototype it". The README's "The globe" has the API. What's be
   poles: "Thats in all the map apps, so it should be upstream"). AtlasTastic, How Big? and ShiftingBorders had the same
   file each. An app applies it with `patch-package --patch-dir node_modules/@tastic/map/patches` and drops its own. Change
   the patch here only; it's named for the maplibre-react-native version it patches, so a new one needs it made again.
+  To change it, edit an app's `node_modules/@maplibre/maplibre-react-native` and, from that app, run `npx patch-package
+  @maplibre/maplibre-react-native --patch-dir ../React-Native-Game-Map/patches --exclude
+  '(android/build|ios/build|\.cxx|package\.json$)'`. A new native prop goes in `MapViewNativeComponent.ts` in `src`,
+  `lib/commonjs` and `lib/module` alike.
 - **The poles on iOS** (in that patch, 2026-12-26): `mapLibreZoom` goes under 0 near a pole, and
   `MLNAltitudeForZoomLevel` clamps its zoom to 0 (`Projection::getMetersPerPixelAtLatitude`), so the globe swelled there.
   `altitudeFromZoom` in `MLRNMapView.m` doubles the height for each level under 0. The web and Android take the zoom as it is.
@@ -158,11 +162,27 @@ Tests: `syncSources.test.ts` ("a style source's layers"), `mapStyle.test.ts` (`s
 AtlasTastic's black space (its CLAUDE.md, "Space and one globe"): `MapSpace` gained `haloStrength` (the halo's
 opacity scaled, capped at 1: AtlasTastic's blue atmosphere is 3.6) and `stars` (`SpaceStars.tsx`, from
 `geo/stars.ts`'s `starLayers`, seeded so the field never changes). Both are drawn by `MapSurface` from `space`, never
-exported as components. Where the globe rests comes from `useRestingBox` in `GlobeHalo.tsx`, shared by the two. On
-Android they're drawn over the map, since nothing shows through MapLibre Native's surface there, with the stars where the
-globe is left out (`starLayers`' `hole`), and the stars fade out while the globe moves. Never an SVG mask: Android 10 draws
+exported as components. On Android the halo is drawn over the map, since nothing in the window shows through MapLibre
+Native's surface there, and fades out while the globe moves (`useRestingBox` in `GlobeHalo.tsx`). Never an SVG mask: Android 10 draws
 one on the CPU, the size of the screen for each path, which froze ShiftingBorders for up to 4 seconds at launch and on a pick
 (a Stylo 6, 2026-12-27; 0.4 to 0.75 s without it). Tests: `stars.test.ts`.
+
+**Android's stars are behind the globe too** (2026-12-29; Jay, on AtlasTastic: "The stars disappear and then reappear when
+navigating around AtlasTastic, which they should just stay"). They were drawn over the map with those on the globe left out,
+so they faded out whenever the globe grew, shrank or moved, and were worked out and painted again each time it came to rest.
+Now the native map paints them itself, on the surface under it that shows the space's color (`MLRNSpaceView` in the patch),
+once: `MapSurface` hands it `starNumbers(width, height)` as `spaceStars`, the very field `starLayers` draws on iOS and the web.
+- No opacity in the window fades that surface, so while `haloShown` is 0 (a splash's picture over the globe) no stars are handed
+  over, and the native view fades the first ones in over 0.3 s.
+- The stars over the map also kept Android from taking the window for empty (AtlasTastic's CLAUDE.md, "Leaving a game on
+  Android"), so a cover too faint to see is over a globe in their place (`COVER` in `MapSurface.tsx`).
+- **It's native: an app needs a new Android build**, and the fingerprint doesn't change with it (expo's counts
+  maplibre-react-native's `package.json`, not its code), so an update sent over the air to an older build is taken, and has no
+  stars. Build before any update.
+- **Checked** on an Android emulator (2026-12-29, AtlasTastic's release build, light mode, beside one on 0.9.3): the stars come in
+  as the splash's picture goes, and are all there on Home, a setup screen, a board and halfway through a flight; on 0.9.3 there
+  were none in any still there, even with Home at rest for 25 s. The emulator was too slow to say anything about speed. Not on a
+  real phone, nor in How Big? or ShiftingBorders. Test: `stars.test.ts` (`starNumbers`).
 
 **The dark ring round the globe on Android** (Jay, 2026-12-23, on a picture of AtlasTastic's Home on the emulator): MapLibre
 Native draws the globe's edge a pixel or two short of its rim there, unsmoothed, and the halo over the map started right at
@@ -265,7 +285,11 @@ above. 0.7.0 (2026-12-22) is the ground, `SpaceStill` and the halo's fade throug
 or a real phone when it went out. 0.7.1 (2026-12-23) is the open sea under the water, above, seen on the iOS
 simulator only when it went out. 0.8.0 (2026-12-23) is the sea floor, `useSeaFloor` and the halo's start just inside the
 globe's edge (no dark ring on Android), above, seen on the iOS simulator, an Android emulator and the web when it went
-out, not on a real phone.
+out, not on a real phone. 0.9.0 (2026-12-26) is the maplibre-react-native patch shipped here, with the poles' fix on iOS,
+the South Pole's ice and the North Pole's longer fade, above, seen on the iOS simulator (the fade on the web only), not on
+Android or a real phone. How Big? is on it; AtlasTastic and ShiftingBorders still have their own copies of the patch.
+0.9.4 (2026-12-29) is Android's stars behind the globe, above, seen on an Android emulator, not on a real phone. It's native: each app
+needs a new Android build with it.
 
 ## Working rules
 

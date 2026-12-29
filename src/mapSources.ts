@@ -101,7 +101,7 @@ export type MapSurfaceProps = {
 // globe (the map's text color is a good one), with none left out. `haloShown` fades the halo, 0 to 1.
 // `haloStrength` scales the halo's opacity (1, the default, is a soft shade: 0.2 at the rim), so a color of its own can
 // be a glow (AtlasTastic's blue atmosphere on black space, 3.6). `stars` draws a field of stars in the space round the
-// globe, the same every time.
+// globe, the same every time, behind the globe and never moving; `haloShown` brings them in too.
 export type MapSpace = { color: string; halo?: string; haloShown?: SharedValue<number>; haloStrength?: number; stars?: boolean }
 
 // A flight of the map's own (MapSurfaceProps' `flight`): its id and where it lands.
