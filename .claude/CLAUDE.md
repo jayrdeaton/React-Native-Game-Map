@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code when working in this repository.
 
-# @tastic/map
+# @rific/map
 
 True-size maps on MapLibre for React Native and the web: the map the app moves itself (`MapSurface`), the style hook
 and trims (`useMapStyle`), the web's wheel (`useWheel`), and the geo math under them (`src/geo`). The README is the API.
@@ -107,7 +107,7 @@ cool", then "Yes, prototype it". The README's "The globe" has the API. What's be
   camera's offset.
 - **The package ships the maplibre-react-native patch** (`patches/`, 2026-12-26; Jay, of the globe swelling near the
   poles: "Thats in all the map apps, so it should be upstream"). AtlasTastic, How Big? and ShiftingBorders had the same
-  file each. An app applies it with `patch-package --patch-dir node_modules/@tastic/map/patches` and drops its own. Change
+  file each. An app applies it with `patch-package --patch-dir node_modules/@rific/map/patches` and drops its own. Change
   the patch here only; it's named for the maplibre-react-native version it patches, so a new one needs it made again.
   To change it, edit an app's `node_modules/@maplibre/maplibre-react-native` and, from that app, run `npx patch-package
   @maplibre/maplibre-react-native --patch-dir ../React-Native-Game-Map/patches --exclude
@@ -216,7 +216,7 @@ names), `groundStyle`, `terrainSources`, `groundSpace`, `SPACE` and `MAP_INK`, a
     leaves a deep sea and not a light one. It's gone by zoom 5.5, before its boxes could show.
   - **What went wrong first:** a starburst at the pole (the globe's cap is the last row of the map's tiles, at 85 degrees,
     stretched: the depths level out toward it, from 78 since 2026-12-26: from 82 it was a smooth disc on the Arctic), and faint seams between tiles zoomed in (WebP at quality 62; 85 now).
-  - **Android's copy is in the app's own files** (`tastic-map/sea-floor-<hash>.db`, `expo-file-system`), not the cache
+  - **Android's copy is in the app's own files** (`rific-map/sea-floor-<hash>.db`, `expo-file-system`), not the cache
     `expo-asset` copies it to: the system may empty that while the app runs, and MapLibre opens the file again for each new
     style. With it gone, Muted back to Vivid left the sea plain and the coasts in squares (the emulator, 2026-12-23, its
     cache emptied to make room for an install).
@@ -270,12 +270,16 @@ names), `groundStyle`, `terrainSources`, `groundSpace`, `SPACE` and `MAP_INK`, a
 
 `npm run verify` runs lint, tests (Jest with the fleet's 70% coverage floor), the typecheck and the build. Try a change
 in an app through yalc, always (Jay, 2026-12-18: "I prefer to ALWAYS use yalc"): `yalc publish` here, `yalc add
-@tastic/map` and `npm install` in the app, then `npm run build && yalc push` here after each change. Never a packed
+@rific/map` and `npm install` in the app, then `npm run build && yalc push` here after each change. Never a packed
 tarball or `npm link`.
 
 ## Release
 
-On npm since 2026-12-09, on GitHub at `jayrdeaton/React-Native-Game-Map` (public, homepage the npm page). Jay
+**Renamed from `@tastic/map`** (Jay, 2026-12-30: `@tastic` is the games' namespace, and Shifting Borders isn't a game). The
+versions below up to 0.9.5 went out under the old name. No copy is kept going under it. Android's copy of the sea floor
+moved from `tastic-map/` to `rific-map/` with it. The rename's remaining steps are at the top of `TODO.md`.
+
+On npm since 2026-12-09, on GitHub at `jayrdeaton/React-Native-Map` (`React-Native-Game-Map` until 2026-12-30; public, homepage the npm page). Jay
 published 0.1.0 by hand, added the repo (workflow `publish.yml`) as its trusted publisher, and released 0.1.1 through it
 (a version bump only, published with provenance). Now `npm run release:minor` (or patch) pushes a tag and `publish.yml`
 publishes it. 0.2.0 (`onReady`), 0.3.0 (the globe, 2026-12-18), 0.4.0 (the style's own sources, 2026-12-19) and 0.5.0 (the globe on MapLibre Native's pre-release and the camera on the UI thread, 2026-12-20) went out that way. 0.6.0

@@ -1,4 +1,4 @@
-# @tastic/map
+# @rific/map
 
 True-size maps on MapLibre for React Native and the web. A map the app moves itself (every gesture of the map's own is
 off), GeoJSON sources and layers drawn from props or straight from the UI thread, OpenFreeMap's light and dark styles
@@ -6,12 +6,12 @@ with trims and an offline fallback, the scroll wheel on the web, and the geo mat
 web, maplibre-gl's globe as MapLibre draws them, shapes turned across the sphere so they keep their true size and outline
 wherever they're moved, camera fitting, pan and pinch about the fingers, and outlines put on the screen for hit tests.
 
-Part of the `@tastic` game packages; the map under AtlasTastic, taken from How Big?.
+Part of the `@rific` packages, and `@tastic/map` until 0.9.5: the map under AtlasTastic, How Big? and Shifting Borders.
 
 ## Install
 
 ```bash
-npm install @tastic/map @maplibre/maplibre-react-native maplibre-gl expo-asset expo-file-system
+npm install @rific/map @maplibre/maplibre-react-native maplibre-gl expo-asset expo-file-system
 ```
 
 On iOS and Android the map is MapLibre Native (`@maplibre/maplibre-react-native`, a native module with a config plugin
@@ -21,7 +21,7 @@ needs none of them.
 
 `expo-asset` (0.8.0+) finds the sea floor's file (`useSeaFloor`, The ground). The file comes with this package and goes into
 your app by itself: it ends in `.db`, which Expo's Metro and Jest presets take as an asset. On Android `expo-file-system`
-(0.8.0+) keeps a copy of it in the app's own files (`tastic-map/`), since `expo-asset`'s is in the cache, which the
+(0.8.0+) keeps a copy of it in the app's own files (`rific-map/`), since `expo-asset`'s is in the cache, which the
 system may empty while the app runs.
 
 maplibre-gl loads a web worker from a URL of its own, which Metro doesn't bundle. Copy it into your app's `public/`
@@ -35,10 +35,10 @@ folder on every install, and add `public/maplibre-gl-worker.mjs` to `.gitignore`
 
 ## Two entries
 
-| Entry             | What's in it                                                                                                                               |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@tastic/map`     | Everything: the map, the ground, the halo and stars, the glide, the style hook and trims, the wheel, the sources' types, and the geo math. |
-| `@tastic/map/geo` | The geo math alone. Imports no React, React Native or MapLibre, so code that can't load them can use it.                                   |
+| Entry            | What's in it                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@rific/map`     | Everything: the map, the ground, the halo and stars, the glide, the style hook and trims, the wheel, the sources' types, and the geo math. |
+| `@rific/map/geo` | The geo math alone. Imports no React, React Native or MapLibre, so code that can't load them can use it.                                   |
 
 The root entry is read from source (`src/`) by Metro, on the device, in the browser and in Expo's server render of a
 web page, so `MapSurface.web.tsx` and `useWheel.web.ts` are picked on the web. Its built files have only the native map.
@@ -46,7 +46,7 @@ web page, so `MapSurface.web.tsx` and `useWheel.web.ts` are picked on the web. I
 ## Usage
 
 ```tsx
-import { featureColor, MapSurface, type MapSource, NO_FEATURES, unprojectFromScreen, useMapStyle, useWheel, withoutLabels, zoomAround } from '@tastic/map'
+import { featureColor, MapSurface, type MapSource, NO_FEATURES, unprojectFromScreen, useMapStyle, useWheel, withoutLabels, zoomAround } from '@rific/map'
 
 function Board({ shapes, width, height }: Props) {
   const fetched = useMapStyle(dark, colors.background) // null until the style is in or 4 seconds pass
@@ -259,7 +259,7 @@ for it (`patches/`, 0.9.0+). Install [patch-package](https://github.com/ds300/pa
 install, from the app's `package.json`:
 
 ```json
-"postinstall": "patch-package --patch-dir node_modules/@tastic/map/patches && copy-maplibre-worker"
+"postinstall": "patch-package --patch-dir node_modules/@rific/map/patches && copy-maplibre-worker"
 ```
 
 It's native code, so an app needs a new build after a change to it. The patch also keeps a globe its size near the poles
@@ -310,7 +310,7 @@ glow (AtlasTastic's blue atmosphere on black space).
 ### Stars
 
 0.6.0+. For `space.stars`, `MapSurface` draws a field of stars in the space round a globe, the same every time
-(`starLayers(width, height, hole?)` on `@tastic/map/geo`, leaving out those that touch `hole`, 0.7.0+: about 11 to every 128 points square from a seeded random, four
+(`starLayers(width, height, hole?)` on `@rific/map/geo`, leaving out those that touch `hole`, 0.7.0+: about 11 to every 128 points square from a seeded random, four
 brightnesses, about a fifth of them blue, `STAR_COLORS`, each brightness one path). It sits still while the globe turns,
 grows and moves in front of it. It's drawn once, under the map: in a view on iOS and the web, where the map is clear outside
 the globe, and on Android, where nothing in the window shows through the map, by the native map itself (`spaceStars`, The
@@ -342,7 +342,7 @@ const pan = Gesture.Pan()
 
 ## The geo math
 
-Everything here is also on `@tastic/map/geo`. The functions marked `'worklet'` in the source run on the UI thread too.
+Everything here is also on `@rific/map/geo`. The functions marked `'worklet'` in the source run on the UI thread too.
 
 | Area          | Exports                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -365,7 +365,7 @@ Try a change in an app through yalc:
 
 ```bash
 yalc publish
-cd ../AtlasTastic && yalc add @tastic/map && npm install
+cd ../AtlasTastic && yalc add @rific/map && npm install
 ```
 
 After each change, `npm run build && yalc push` here (`yalc push` doesn't build). Keep the app's `file:.yalc/...` in

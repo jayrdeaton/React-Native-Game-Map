@@ -16,7 +16,7 @@ let found: string | null | undefined
 // gone, going from Muted back to Vivid left the sea plain and its coasts in squares (the emulator, 2026-12-23). It's
 // moved to its name once it's whole, so a copy cut short is never taken for the file, and an older version's goes.
 async function keptFile(asset: Asset): Promise<string> {
-  const folder = new Directory(Paths.document, 'tastic-map')
+  const folder = new Directory(Paths.document, 'rific-map')
   const name = `sea-floor-${asset.hash}.db`
   const file = new File(folder, name)
   if (file.exists) return file.uri

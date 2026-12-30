@@ -4,7 +4,7 @@ import { Platform } from '../__mocks__/react-native'
 import { findSeaFloor } from '../useSeaFloor'
 
 const CACHED = 'file:///app/cache/ExponentAsset-one.db'
-const KEPT = 'file:///app/files/tastic-map/sea-floor-one.db'
+const KEPT = 'file:///app/files/rific-map/sea-floor-one.db'
 
 // A new start of the app: expo-asset has forgotten where its copy was.
 const restart = () => {
@@ -38,9 +38,9 @@ describe('where MapLibre reads the sea floor from', () => {
     await findSeaFloor()
     restart()
     asset.hash = 'two'
-    files.set('file:///app/files/tastic-map/part', 'sea')
-    expect(await findSeaFloor()).toBe('pmtiles://file:///app/files/tastic-map/sea-floor-two.db')
-    expect([...files.keys()].filter((uri) => uri.startsWith('file:///app/files/'))).toEqual(['file:///app/files/tastic-map/sea-floor-two.db'])
+    files.set('file:///app/files/rific-map/part', 'sea')
+    expect(await findSeaFloor()).toBe('pmtiles://file:///app/files/rific-map/sea-floor-two.db')
+    expect([...files.keys()].filter((uri) => uri.startsWith('file:///app/files/'))).toEqual(['file:///app/files/rific-map/sea-floor-two.db'])
   })
 
   it("is the cache's copy where there's no room for another", async () => {

@@ -1,4 +1,4 @@
-// @tastic/map: true-size maps on MapLibre, on iOS and Android (MapLibre Native) and the web (maplibre-gl).
+// @rific/map: true-size maps on MapLibre, on iOS and Android (MapLibre Native) and the web (maplibre-gl).
 export * from './geo'
 export { type Ground, type GroundName, GROUNDS, groundSpace, groundStyle, MAP_INK, SPACE, TERRAIN_FADE_FROM_ZOOM, TERRAIN_FADE_MS, TERRAIN_FADE_TO_ZOOM, TERRAIN_SLOT, terrainSources } from './ground'
 export { type FeatureColor, featureColor, isAnimatedSource, isStyleSource, type MapCapture, type MapFlight, type MapLayer, type MapSource, type MapSpace, type MapSurfaceProps, NO_FEATURES, TILE_GRID } from './mapSources'

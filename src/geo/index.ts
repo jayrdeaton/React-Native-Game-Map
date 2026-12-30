@@ -1,4 +1,4 @@
-// The geo math under the map, on its own entry (@tastic/map/geo) so code that can't load React Native can use it:
+// The geo math under the map, on its own entry (@rific/map/geo) so code that can't load React Native can use it:
 // nothing here imports react, react-native or MapLibre. The functions marked 'worklet' run on the UI thread too.
 export { panCamera, type PinchBase, pinchBase, pinchCamera, zoomAround } from './camera'
 export { GLOBE_FOV, globeCameraDistance, globeRadius, globeRimRadius, mapLibrePadding, mapLibreZoom, onNearSide, zoomForRim } from './globe'
