@@ -1,7 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl'
-import { useEffect, useRef, useState } from 'react'
+import { type ComponentRef, useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { type SharedValue, useAnimatedReaction, useSharedValue } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
@@ -49,7 +49,7 @@ function AnimatedSource({ map, id, animatedData, latest }: AnimatedProps) {
 // the app sets. HowBig's MapSurface.web.tsx has the story of each part (the worker, the loaded style, the
 // container's size).
 export function MapSurface({ mapStyle, camera, startCamera, sources, width, height, onReady, flight, flying, onLanded, captureRef, space }: MapSurfaceProps) {
-  const containerRef = useRef<View>(null)
+  const containerRef = useRef<ComponentRef<typeof View>>(null)
   const [map, setMap] = useState<MapLibreMap | null>(null)
   // Sources and layers can only be added to a style that has loaded, and every new style drops them (the app's after
   // setStyle, and maplibre-gl's own, rebuilt from a snapshot after a lost WebGL context or a worker restart), so they
