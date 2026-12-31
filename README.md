@@ -8,6 +8,8 @@ wherever they're moved, camera fitting, pan and pinch about the fingers, and out
 
 Part of the `@rific` packages, and `@tastic/map` until 0.9.5: the map under AtlasTastic, How Big? and Shifting Borders.
 
+**[Overview](https://rific.jaydeaton.com/packages/map)**: an info page in the Rific Starter showcase, since this is an optional package with no runnable demo there.
+
 ## Install
 
 ```bash

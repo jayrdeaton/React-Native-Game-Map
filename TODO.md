@@ -5,7 +5,6 @@
 It was `@tastic/map`, the games' namespace, though nothing in it is only for games. `@rific/map` 0.9.6 is on npm since 2026-12-30, the repo and folder are `React-Native-Map`, and AtlasTastic, HowBig and ShiftingBorders are on it. Left:
 
 - **`npm deprecate @tastic/map "Renamed to @rific/map"`:** Jay runs it, since npm asks for his two-factor code.
-- **Tastic-Starter** lists the map among its `@tastic` packages (`src/demos/packages.ts`, `README.md`). It should come out there, and go in Rific-Starter's list.
 - **The GitHub repo** still has the topic `game-development`.
 
 ## Code review of the apps (2026-12-24)
