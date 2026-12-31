@@ -6,8 +6,8 @@ This file provides guidance to Claude Code when working in this repository.
 
 True-size maps on MapLibre for React Native and the web: the map the app moves itself (`MapSurface`), the style hook
 and trims (`useMapStyle`), the web's wheel (`useWheel`), and the geo math under them (`src/geo`). The README is the API.
-Users: AtlasTastic (`~/Developer/AtlasTastic`) since 2026-12-09, and How Big? (`~/Developer/HowBig`) since 2026-12-20
-(below). The plan behind it is `/Users/jay/Downloads/Plans/AtlasTastic-Plan.md`, "What it's built on".
+Users: AtlasTastic (`~/Developer/AtlasTastic`) since 2026-12-09, How Big? (`~/Developer/HowBig`) since 2026-12-20
+(below), and Shifting Borders (`~/Developer/ShiftingBorders`). The plan behind it is `/Users/jay/Downloads/Plans/AtlasTastic-Plan.md`, "What it's built on".
 
 **Read How Big?'s `.claude/CLAUDE.md`, "Real map", before changing the map.** It records every MapLibre lesson this code
 carries: the gestures on a clear view over the map (MapLibre Native's own long press can't be turned off), MapLibre's
@@ -110,7 +110,7 @@ cool", then "Yes, prototype it". The README's "The globe" has the API. What's be
   file each. An app applies it with `patch-package --patch-dir node_modules/@rific/map/patches` and drops its own. Change
   the patch here only; it's named for the maplibre-react-native version it patches, so a new one needs it made again.
   To change it, edit an app's `node_modules/@maplibre/maplibre-react-native` and, from that app, run `npx patch-package
-  @maplibre/maplibre-react-native --patch-dir ../React-Native-Game-Map/patches --exclude
+  @maplibre/maplibre-react-native --patch-dir ../React-Native-Map/patches --exclude
   '(android/build|ios/build|\.cxx|package\.json$)'`. A new native prop goes in `MapViewNativeComponent.ts` in `src`,
   `lib/commonjs` and `lib/module` alike.
 - **The poles on iOS** (in that patch, 2026-12-26): `mapLibreZoom` goes under 0 near a pole, and
@@ -277,7 +277,8 @@ tarball or `npm link`.
 
 **Renamed from `@tastic/map`** (Jay, 2026-12-30: `@tastic` is the games' namespace, and Shifting Borders isn't a game). The
 versions below up to 0.9.5 went out under the old name. No copy is kept going under it. Android's copy of the sea floor
-moved from `tastic-map/` to `rific-map/` with it. The rename's remaining steps are at the top of `TODO.md`.
+moved from `tastic-map/` to `rific-map/` with it. 0.9.6 (2026-12-30) is the first on npm as
+`@rific/map`, the same code as 0.9.5, and all three apps are on it. What's left of the rename is at the top of `TODO.md`.
 
 On npm since 2026-12-09, on GitHub at `jayrdeaton/React-Native-Map` (`React-Native-Game-Map` until 2026-12-30; public, homepage the npm page). Jay
 published 0.1.0 by hand, added the repo (workflow `publish.yml`) as its trusted publisher, and released 0.1.1 through it
@@ -291,7 +292,7 @@ simulator only when it went out. 0.8.0 (2026-12-23) is the sea floor, `useSeaFlo
 globe's edge (no dark ring on Android), above, seen on the iOS simulator, an Android emulator and the web when it went
 out, not on a real phone. 0.9.0 (2026-12-26) is the maplibre-react-native patch shipped here, with the poles' fix on iOS,
 the South Pole's ice and the North Pole's longer fade, above, seen on the iOS simulator (the fade on the web only), not on
-Android or a real phone. How Big? is on it; AtlasTastic and ShiftingBorders still have their own copies of the patch.
+Android or a real phone. All three apps take it from here.
 0.9.4 (2026-12-29) is Android's stars behind the globe, above, seen on an Android emulator, not on a real phone. It's native: each app
 needs a new Android build with it.
 
