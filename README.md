@@ -256,7 +256,7 @@ as of December 2026 (`2026.11.2-globe`, from maplibre/maplibre-native#4533), pic
 
 With it, a globe camera sets the style's `projection` to `vertical-perspective`, as on the web, and the camera moves on
 the UI thread (the native `Camera`'s `stop`, from Reanimated's animated props). That needs the native `Camera` to hand
-Reanimated its view (`getAnimatableRef`), which maplibre-react-native 11.5.2 doesn't yet, so this package ships a patch
+Reanimated its view (`getAnimatableRef`), which maplibre-react-native 11.5.3 doesn't yet, so this package ships a patch
 for it (`patches/`, 0.9.0+). Install [patch-package](https://github.com/ds300/patch-package) and apply it on every
 install, from the app's `package.json`:
 

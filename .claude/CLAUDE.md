@@ -101,8 +101,8 @@ cool", then "Yes, prototype it". The README's "The globe" has the API. What's be
 - **The native camera moves on the UI thread** (2026-12-20): Reanimated's animated props set the `Camera`'s `stop`
   (`StopCamera` spreads it into `Camera`, `AnimatedCamera` wraps that), where it was jumped from the JavaScript thread,
   which a screen being built held for over a second. Reanimated needs the native view through `getAnimatableRef`,
-  which maplibre-react-native 11.5.2's `Camera` doesn't give, so an app patches it in (AtlasTastic's
-  `patches/@maplibre+maplibre-react-native+11.5.2.patch`, the same Proxy its `GeoJSONSource` uses). Without the patch
+  which maplibre-react-native 11.5.3's `Camera` doesn't give, so this package's patch adds it (below; the same Proxy its
+  `GeoJSONSource` uses). Without the patch
   Reanimated can't find the view. `mapLibrePadding` (exported) is the padding both surfaces hand MapLibre for a globe
   camera's offset.
 - **The package ships the maplibre-react-native patch** (`patches/`, 2026-12-26; Jay, of the globe swelling near the
